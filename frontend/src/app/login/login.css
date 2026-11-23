@@ -443,4 +443,86 @@
   }
 }
 
+/* ---------- Modal de bienvenida ---------- */
+.bienvenida-backdrop {
+  animation: bienvenida-fade-in 0.25s ease both;
+}
+
+.bienvenida-backdrop.cerrando {
+  animation: bienvenida-fade-out 0.24s ease both;
+}
+
+.bienvenida-panel {
+  animation: bienvenida-panel-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.bienvenida-panel.cerrando {
+  animation: bienvenida-panel-out 0.24s ease-in both;
+}
+
+.bienvenida-progreso {
+  display: block;
+  height: 4px;
+  background: #b85327;
+  transform-origin: left center;
+  animation: bienvenida-progreso 3s linear both;
+}
+
+@keyframes bienvenida-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes bienvenida-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes bienvenida-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes bienvenida-panel-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.97);
+  }
+}
+
+@keyframes bienvenida-progreso {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bienvenida-backdrop,
+  .bienvenida-panel,
+  .bienvenida-progreso {
+    animation: none;
+  }
+}
+
 

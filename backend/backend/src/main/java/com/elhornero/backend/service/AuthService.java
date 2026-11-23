@@ -55,7 +55,8 @@ public class AuthService {
 		Empleado empleado = empleadoRepository.findById(usuario.getId()).orElse(null);
 		Integer empleadoId = empleado == null ? null : empleado.getId();
 		return AuthResponseDTO.bearer(token, persona.getEmail(), persona.getRol(),
-				jwtServicio.fechaExpiracion(), usuario.getId(), empleadoId);
+				persona.getNombre(), jwtServicio.fechaExpiracion(), usuario.getId(),
+				empleadoId);
 	}
 
 	private BadCredentialsException credencialesInvalidas() {

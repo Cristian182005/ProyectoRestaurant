@@ -46,6 +46,7 @@ class LoginSeguridadTest extends BasePruebaIntegracion {
 				.andExpect(jsonPath("$.tipo").value("Bearer"))
 				.andExpect(jsonPath("$.email").value("login.ok@elhornero.pe"))
 				.andExpect(jsonPath("$.rol").value("MOZO"))
+				.andExpect(jsonPath("$.nombre").value("Usuario Prueba"))
 				.andExpect(jsonPath("$.expiraEn").isNotEmpty()).andExpect(jsonPath("$.id").isNumber())
 				.andReturn();
 
@@ -261,6 +262,7 @@ class LoginSeguridadTest extends BasePruebaIntegracion {
 		Persona persona = new Persona();
 		persona.setEmail(email);
 		persona.setRol(rol);
+		persona.setNombre("Usuario Prueba");
 		Usuario usuario = new Usuario();
 		usuario.setPersona(persona);
 		persona.setUsuario(usuario);

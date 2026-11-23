@@ -9,6 +9,7 @@ export interface AuthResponse {
   tipo: string;
   email: string;
   rol: string;
+  nombre: string | null;
   expiraEn: string;
   id: number;
   empleadoId: number | null;

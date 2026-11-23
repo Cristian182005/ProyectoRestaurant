@@ -187,4 +187,76 @@
       <footer class="version">Sistema El Hornero · v2.6.0</footer>
     </div>
   </section>
+
+  @if (bienvenida(); as datos) {
+    <div
+      class="bienvenida-backdrop fixed inset-0 z-50 grid place-items-center bg-[#1c1714]/50 p-4"
+      [class.cerrando]="cerrandoBienvenida()"
+      aria-hidden="true"
+    >
+      <div
+        class="bienvenida-panel w-full max-w-md overflow-hidden rounded-[14px] border border-black/[0.07] bg-cream-50 shadow-card"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="bienvenida-titulo"
+        [class.cerrando]="cerrandoBienvenida()"
+      >
+        <span class="bienvenida-progreso" aria-hidden="true"></span>
+        <div class="px-6 pb-6 pt-5 text-center">
+          <span
+            class="block text-[0.68rem] font-semibold tracking-[0.14em] text-terra-600"
+          >
+            INVERSIONES EL HORNERO S.A.C.
+          </span>
+          <div
+            class="mx-auto mt-4 grid h-12 w-12 place-items-center rounded-full bg-terra-100 text-terra-600"
+            aria-hidden="true"
+          >
+            <svg
+              class="h-6 w-6"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M20 6 9 17l-5-5" />
+            </svg>
+          </div>
+          <h2
+            id="bienvenida-titulo"
+            class="mt-4 font-display text-[1.4rem] font-semibold leading-snug text-ink-900"
+          >
+            ¡Bienvenido/a, {{ datos.nombre }}!
+          </h2>
+          <dl
+            class="mt-4 grid gap-2.5 rounded-[10px] border border-black/[0.06] bg-cream-100 px-4 py-3 text-left"
+          >
+            <div class="flex items-baseline justify-between gap-3">
+              <dt class="text-[0.7rem] font-medium tracking-wide text-ink-400">
+                Nombre completo
+              </dt>
+              <dd class="min-w-0 break-words text-right text-[0.85rem] font-medium text-ink-800">
+                {{ datos.nombre }}
+              </dd>
+            </div>
+            <div class="flex items-baseline justify-between gap-3">
+              <dt class="text-[0.7rem] font-medium tracking-wide text-ink-400">Rol</dt>
+              <dd class="text-right">
+                <span
+                  class="inline-flex items-center rounded-full bg-terra-100 px-2.5 py-1 text-[0.72rem] font-semibold text-terra-700"
+                >
+                  {{ datos.rol }}
+                </span>
+              </dd>
+            </div>
+          </dl>
+          <p class="mt-4 text-[0.74rem] text-ink-400">
+            Te llevamos al panel del sistema en unos segundos…
+          </p>
+        </div>
+      </div>
+    </div>
+  }
 </main>
