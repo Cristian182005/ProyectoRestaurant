@@ -79,7 +79,7 @@ export class Login implements OnDestroy {
     if (this.bienvenida() || this.navegoAlDashboard) {
       return;
     }
-    const nombre = (respuesta.nombre ?? '').trim() || respuesta.email;
+    const nombre = (respuesta.nombre ?? '').trim() || 'Usuario';
     this.bienvenida.set({
       nombre,
       rol: ROLES_LEGIBLES[respuesta.rol] ?? respuesta.rol,

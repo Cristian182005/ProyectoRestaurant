@@ -10,7 +10,7 @@ const CASOS_ROL = [
   { rol: 'MOZO', nombre: 'Javier Rojas', legible: 'Mozo' },
 ];
 
-function respuestaLogin(rol: string, nombre: string): AuthResponse {
+function respuestaLogin(rol: string, nombre: string | null): AuthResponse {
   return {
     token: 'token-prueba',
     tipo: 'Bearer',
@@ -106,6 +106,20 @@ describe('Login con bienvenida', () => {
 
     tick(5000);
     expect(navigate).not.toHaveBeenCalled();
+  }));
+
+  it('muestra «Usuario» cuando el backend no envía nombre, nunca el correo', fakeAsync(() => {
+    ingresar(respuestaLogin('ADMINISTRADOR', null));
+
+    const panel = dialogo();
+    expect(panel).toBeTruthy();
+    expect(panel?.textContent).toContain('¡Bienvenido/a, Usuario!');
+    expect(panel?.textContent).toContain('Usuario');
+    expect(panel?.textContent).not.toContain('usuario@elhornero.pe');
+    expect(panel?.textContent).toContain('Administrador');
+
+    tick(5000);
+    expect(navigate).toHaveBeenCalledTimes(1);
   }));
 
   it('cancela el temporizador si el componente se destruye antes de los 3 segundos', fakeAsync(() => {

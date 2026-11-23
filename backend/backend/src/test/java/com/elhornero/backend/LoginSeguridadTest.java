@@ -63,6 +63,20 @@ class LoginSeguridadTest extends BasePruebaIntegracion {
 	}
 
 	@Test
+	void loginDevuelveNombreRealParaLosTresRoles() throws Exception {
+		for (String rol : new String[] { "ADMINISTRADOR", "CAJERO", "MOZO" }) {
+			String email = "nombre." + rol.toLowerCase() + "@elhornero.pe";
+			crearUsuarioDirecto(email, rol);
+
+			mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+					.content(cuerpoLogin(email, CONTRASENA))).andExpect(status().isOk())
+					.andExpect(jsonPath("$.rol").value(rol))
+					.andExpect(jsonPath("$.nombre").value("Usuario Prueba"))
+					.andExpect(jsonPath("$.nombre").isNotEmpty());
+		}
+	}
+
+	@Test
 	void loginConPasswordIncorrectaDevuelve401() throws Exception {
 		crearUsuarioDirecto("login.mala@elhornero.pe", "MOZO");
 
