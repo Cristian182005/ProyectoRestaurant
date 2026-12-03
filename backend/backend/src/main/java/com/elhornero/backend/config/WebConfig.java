@@ -9,8 +9,8 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 /**
- * Configuracion CORS: permite al frontend Angular en desarrollo
- * (http://localhost:4200) consumir la API REST en http://localhost:8080.
+ * Configuracion CORS: permite al frontend Angular consumir la API REST.
+ * Origenes: local (dev) y Vercel (produccion).
  * El bean es consumido por Spring Security via http.cors(...).
  */
 @Configuration
@@ -19,7 +19,10 @@ public class WebConfig {
 	@Bean
 	public CorsConfigurationSource corsConfigurationSource() {
 		CorsConfiguration configuracion = new CorsConfiguration();
-		configuracion.setAllowedOrigins(List.of("http://localhost:4200", "http://127.0.0.1:4200"));
+		configuracion.setAllowedOrigins(List.of(
+				"http://localhost:4200",
+				"http://127.0.0.1:4200",
+				"https://proyecto-restaurant-ten.vercel.app"));
 		configuracion.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
 		configuracion.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept"));
 		configuracion.setMaxAge(3600L);
