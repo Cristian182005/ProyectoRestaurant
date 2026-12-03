@@ -1,0 +1,112 @@
+INFORME DE INTEGRACIÓN DE BACKEND Y FRONTEND Y FUNCIONALIDADES IMPLEMENTADAS
+
+Proyecto: Sistema de Gestión de Restaurante "El Hornero"
+
+
+RESUMEN
+
+El presente informe describe la integración entre el backend desarrollado en Spring Boot y el
+frontend construido con Angular, así como las funcionalidades implementadas en el sistema. La
+comunicación entre ambas capas se realiza mediante una API REST consumida por el frontend con
+HttpClient, autenticada mediante tokens JWT y habilitada por una configuración CORS. Se
+detallan también los módulos funcionales disponibles y los roles de usuario que acceden a ellos.
+
+Palabras clave: integración, API REST, Spring Boot, Angular, JWT, CORS.
+
+
+INTRODUCCIÓN
+
+El proyecto corresponde a una aplicación web para la administración de un restaurante, compuesta
+por un backend que expone servicios web REST y un frontend que proporciona la interfaz de
+usuario. El objetivo de este informe es explicar, de forma breve, cómo se conectan ambas
+capas y qué funcionalidades se encuentran implementadas hasta la fecha.
+
+
+INTEGRACIÓN DE BACKEND Y FRONTEND
+
+Arquitectura general. El backend (Spring Boot, puerto 8080) ofrece una API REST bajo la ruta
+/api, y el frontend (Angular, puerto 4200) consume dicha API desde el navegador. Los datos se
+almacenan en una base de datos PostgreSQL administrada por el backend.
+
+Configuración CORS. El backend incluye la configuración CORS (config/WebConfig.java), que
+permite expresamente los orígenes http://localhost:4200 y http://127.0.0.1:4200 para los
+recursos /api/**, habilitando los métodos GET, POST, PUT, DELETE y OPTIONS y las cabeceras
+Authorization, Content-Type y Accept. Esto hace posible que el frontend en desarrollo pueda
+consultar la API sin bloqueos de mismo origen.
+
+URL base. El frontend define la dirección de la API en sus archivos de entorno
+(src/environments/environment.ts), donde apiUrl = http://localhost:8080/api. Todos los
+servicios Angular construyen sus rutas a partir de esa constante, lo que permite cambiar el
+destino de la API en un solo lugar.
+
+Servicios del frontend. En la carpeta src/app/core/ se encuentran los servicios que encapsulan
+el consumo del backend: AuthService (registro, inicio y cierre de sesión), PedidoService,
+InventarioService, CatalogoService, ClienteService y CajaService, entre otros. Estos servicios
+usan HttpClient y devuelven observables que los componentes consumen para mostrar y actualizar
+información en pantalla.
+
+Autenticación y seguridad. El inicio de sesión devuelve un token JWT que se guarda en la sesión
+del navegador. El interceptor de autenticación (core/auth.interceptor.ts) adjunta
+automáticamente la cabecera Authorization: Bearer a todas las peticiones salientes, y el backend
+valida dicho token en cada solicitud. El acceso a las rutas del frontend está protegido por
+guards (authGuard, loginGuard y roleGuard) que verifican el estado de la sesión y el rol del
+usuario.
+
+Manejo de errores. Un interceptor común procesa las respuestas fallidas de la API y las
+traduce en mensajes de notificación para el usuario, centralizando el manejo de errores.
+
+
+FUNCIONALIDADES IMPLEMENTADAS
+
+Backend
+
+- Autenticación y usuarios: registro y login de usuarios con contraseñas cifradas (BCrypt) y
+  emisión de tokens JWT.
+- Roles: administración de usuarios y roles (ADMINISTRADOR, MOZO y CAJERO).
+- Salón: gestión de mesas (alta, consulta, modificación y baja).
+- Pedidos: creación, consulta, modificación y cancelación de pedidos, gestión de estados y de
+  los detalles de cada pedido.
+- Menú: administración de platos, categorías y recetas (ingredientes por plato).
+- Inventario: gestión de insumos, proveedores, ingresos de insumos, mermas y control de stock
+  (consulta de stock bajo, descuento y aumento de existencias).
+- Caja y comprobantes: emisión y consulta de comprobantes de venta (boletas y facturas), con
+  resumen de ventas.
+- Clientes: registro de clientes naturales y jurídicos.
+- Reportes: obtención de datos de resumen para la dirección del negocio.
+
+Frontend
+
+- Login y registro de usuarios.
+- Panel administrativo (dashboard) con información general.
+- Gestión de salón y mesas.
+- Gestión de pedidos y sus detalles.
+- Gestión de caja y ventas, con emisión de comprobantes.
+- Módulo de inventario (insumos, proveedores, mermas y stock).
+- Administración de productos y recetas.
+- Gestión de usuarios y roles.
+- Reportes.
+- Control de acceso por rol: cada módulo solo es visible y accesible para los roles autorizados
+  (por ejemplo, inventario y usuarios solo para ADMINISTRADOR; caja y reportes para
+  ADMINISTRADOR y CAJERO; salón y pedidos para ADMINISTRADOR y MOZO).
+
+
+CONCLUSIONES
+
+La integración entre backend y frontend está funcionando mediante una API REST documentada por
+convención, con autenticación basada en JWT, control de acceso por roles y configuración CORS
+para el entorno de desarrollo. Las funcionalidades principales del negocio —salón, pedidos,
+inventario, caja, reportes y administración de usuarios— se encuentran implementadas y
+disponibles a través de la interfaz de Angular.
+
+
+REFERENCIAS
+
+Angular. (s. f.). Angular framework. https://angular.io
+
+Spring. (s. f.). Spring Boot. https://spring.io/projects/spring-boot
+
+Auth0. (s. f.). JSON Web Token (JWT). https://jwt.io
+
+MDN Web Docs. (s. f.). Cross-Origin Resource Sharing (CORS). https://developer.mozilla.org/es/docs/Web/HTTP/CORS
+
+PostgreSQL. (s. f.). PostgreSQL. https://www.postgresql.org

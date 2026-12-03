@@ -1,0 +1,45 @@
+# Artefactos de build
+target/
+*.jar
+*.war
+*.class
+
+# Maven (el wrapper de solo-script se usa en el Dockerfile; el jar no)
+.mvn/wrapper/maven-wrapper.jar
+
+# Git / CI
+.git/
+.gitignore
+.gitattributes
+.github/
+.dockerignore
+Dockerfile
+
+# IDE / editors
+.idea/
+.vscode/
+*.iml
+*.iws
+*.ipr
+.settings/
+.classpath
+.project
+.factorypath
+.springBeans
+.sts4-cache
+nbproject/
+build/
+
+# Logs y basura
+*.log
+HELP.md
+README.md
+
+# Tests fuera de la imagen (se compilan con -DskipTests)
+src/test/
+
+# Secrets locales (no deben entrar al contexto de build)
+.env
+.env.*
+*.pem
+*.key
