@@ -6,8 +6,9 @@ import { CatalogoService } from './catalogo.service';
 import { ClienteService } from './cliente.service';
 import { InventarioService } from './inventario.service';
 import { PedidoService } from './pedido.service';
+import { environment } from '../../environments/environment';
 
-const API = 'http://localhost:8080/api';
+const API = environment.apiUrl;
 
 describe('Servicios HTTP del núcleo', () => {
   let http: HttpTestingController;
