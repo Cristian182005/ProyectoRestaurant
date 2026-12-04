@@ -53,6 +53,9 @@ public class SecurityConfig {
 						// usuarios es exclusiva del ADMINISTRADOR (/api/usuarios).
 						.requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
 						.requestMatchers("/error").permitAll()
+						// Documentacion OpenAPI (Swagger UI) sin autenticacion
+						.requestMatchers("/swagger-ui/**", "/swagger-ui.html",
+								"/v3/api-docs/**").permitAll()
 						// Gestion de usuarios y roles: solo administrador
 						.requestMatchers("/api/usuarios/**").hasRole("ADMINISTRADOR")
 						// Inventario y recetas: solo administrador
