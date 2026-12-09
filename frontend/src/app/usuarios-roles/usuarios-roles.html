@@ -402,7 +402,10 @@
       (click)="cerrarModal()"
       aria-hidden="true"
     >
-      <div
+      <form
+        [formGroup]="formulario"
+        (ngSubmit)="guardar()"
+        novalidate
         class="usuarios-roles-modal w-full max-w-md rounded-[14px] border border-black/[0.07] bg-cream-50 p-5 shadow-card"
         role="dialog"
         aria-modal="true"
@@ -475,10 +478,12 @@
                 id="usuario-nombre"
                 type="text"
                 placeholder="Ej. Ana Torres"
-                [value]="formNombre()"
-                (input)="onFormNombre($event)"
+                formControlName="nombre"
                 class="h-[38px] w-full rounded-[10px] border border-cream-400 bg-white px-3 text-[0.8rem] text-ink-800 outline-none transition-colors placeholder:text-ink-300 focus:border-terra-600/60 focus:ring-2 focus:ring-terra-600/15"
               />
+              @if (mensajeErrorNombre(); as mensaje) {
+                <p id="error-nombre" class="field-error" role="alert">{{ mensaje }}</p>
+              }
             </div>
 
             <div>
@@ -492,10 +497,12 @@
                 id="usuario-correo"
                 type="email"
                 placeholder="nombre@elhornero.pe"
-                [value]="formCorreo()"
-                (input)="onFormCorreo($event)"
+                formControlName="email"
                 class="h-[38px] w-full rounded-[10px] border border-cream-400 bg-white px-3 text-[0.8rem] text-ink-800 outline-none transition-colors placeholder:text-ink-300 focus:border-terra-600/60 focus:ring-2 focus:ring-terra-600/15"
               />
+              @if (mensajeErrorCorreo(); as mensaje) {
+                <p id="error-correo" class="field-error" role="alert">{{ mensaje }}</p>
+              }
             </div>
 
             <div class="grid grid-cols-1 gap-3.5 min-[430px]:grid-cols-2">
@@ -510,10 +517,12 @@
                   id="usuario-telefono"
                   type="tel"
                   placeholder="999 888 777"
-                  [value]="formTelefono()"
-                  (input)="onFormTelefono($event)"
+                  formControlName="telefono"
                   class="h-[38px] w-full rounded-[10px] border border-cream-400 bg-white px-3 text-[0.8rem] text-ink-800 outline-none transition-colors placeholder:text-ink-300 focus:border-terra-600/60 focus:ring-2 focus:ring-terra-600/15"
                 />
+                @if (mensajeErrorTelefono(); as mensaje) {
+                  <p id="error-telefono" class="field-error" role="alert">{{ mensaje }}</p>
+                }
               </div>
 
               <div>
@@ -526,9 +535,7 @@
                 <div class="relative">
                   <select
                     id="usuario-rol"
-                    [value]="formRol()"
-                    (change)="onFormRol($event)"
-                    [disabled]="modalModo() === 'editar' && esElUsuarioActual(usuarioEditado())"
+                    formControlName="rol"
                     class="h-[38px] w-full appearance-none rounded-[10px] border border-cream-400 bg-white pr-8 pl-3 text-[0.8rem] text-ink-800 outline-none transition-colors focus:border-terra-600/60 focus:ring-2 focus:ring-terra-600/15 disabled:bg-cream-200 disabled:text-ink-400"
                   >
                     @for (rol of rolOptions; track rol) {
@@ -562,10 +569,12 @@
                 id="usuario-direccion"
                 type="text"
                 placeholder="Av. El Hornero 123"
-                [value]="formDireccion()"
-                (input)="onFormDireccion($event)"
+                formControlName="direccion"
                 class="h-[38px] w-full rounded-[10px] border border-cream-400 bg-white px-3 text-[0.8rem] text-ink-800 outline-none transition-colors placeholder:text-ink-300 focus:border-terra-600/60 focus:ring-2 focus:ring-terra-600/15"
               />
+              @if (mensajeErrorDireccion(); as mensaje) {
+                <p id="error-direccion" class="field-error" role="alert">{{ mensaje }}</p>
+              }
             </div>
           }
 
@@ -582,10 +591,32 @@
                 type="password"
                 autocomplete="new-password"
                 placeholder="Mínimo 6 caracteres"
-                [value]="formPassword()"
-                (input)="onFormPassword($event)"
+                formControlName="password"
                 class="h-[38px] w-full rounded-[10px] border border-cream-400 bg-white px-3 text-[0.8rem] text-ink-800 outline-none transition-colors placeholder:text-ink-300 focus:border-terra-600/60 focus:ring-2 focus:ring-terra-600/15"
               />
+              @if (mensajeErrorPassword(); as mensaje) {
+                <p id="error-password" class="field-error" role="alert">{{ mensaje }}</p>
+              }
+            </div>
+
+            <div>
+              <label
+                for="usuario-confirmar"
+                class="mb-1.5 block text-[0.7rem] font-semibold text-ink-700"
+              >
+                Confirmar contraseña
+              </label>
+              <input
+                id="usuario-confirmar"
+                type="password"
+                autocomplete="new-password"
+                placeholder="Repite la contraseña"
+                formControlName="confirmar"
+                class="h-[38px] w-full rounded-[10px] border border-cream-400 bg-white px-3 text-[0.8rem] text-ink-800 outline-none transition-colors placeholder:text-ink-300 focus:border-terra-600/60 focus:ring-2 focus:ring-terra-600/15"
+              />
+              @if (mensajeErrorConfirmar(); as mensaje) {
+                <p id="error-confirmar" class="field-error" role="alert">{{ mensaje }}</p>
+              }
             </div>
           }
 
@@ -641,10 +672,9 @@
             Cancelar
           </button>
           <button
-            type="button"
+            type="submit"
             class="inline-flex h-[38px] items-center gap-2 rounded-[10px] bg-terra-600 px-4 text-[0.8rem] font-semibold text-white shadow-pill transition-colors hover:bg-terra-700 disabled:cursor-not-allowed disabled:opacity-60"
-            (click)="guardar()"
-            [disabled]="cargandoAccion()"
+            [disabled]="formulario.invalid || cargandoAccion()"
           >
             <svg
               class="h-3.5 w-3.5"
@@ -672,7 +702,7 @@
             }
           </button>
         </div>
-      </div>
+      </form>
     </div>
   }
 

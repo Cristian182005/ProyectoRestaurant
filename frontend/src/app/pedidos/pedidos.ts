@@ -1,6 +1,13 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { NgClass } from '@angular/common';
 import { Router } from '@angular/router';
+import {
+  FormControl,
+  FormGroup,
+  ReactiveFormsModule,
+  ValidatorFn,
+  Validators,
+} from '@angular/forms';
 import { SidebarComponent } from '../shared/sidebar/sidebar.component';
 import {
   CatalogoService,
@@ -68,6 +75,25 @@ interface ItemNuevoPedido {
   cantidad: number;
 }
 
+/** Regla del backend: el pedido debe tener al menos un detalle (PedidoService.crear). */
+const alMenosUnPlato: ValidatorFn = (control) => {
+  const items = control.value as ItemNuevoPedido[] | null;
+  return items && items.length > 0 ? null : { sinPlatos: true };
+};
+
+/** Regla del backend: la cantidad debe ser un entero mayor a 0 (validarCantidad). */
+function enteroPositivo(): ValidatorFn {
+  return (control) => {
+    const valor = control.value as number | null | undefined;
+    if (valor === null || valor === undefined) {
+      return null;
+    }
+    return typeof valor === 'number' && Number.isInteger(valor) && valor > 0
+      ? null
+      : { cantidadInvalida: true };
+  };
+}
+
 const PEDIDO_VACIO: Pedido = {
   id: '#—',
   idNumero: 0,
@@ -89,7 +115,7 @@ const PEDIDO_VACIO: Pedido = {
 
 @Component({
   selector: 'app-pedidos',
-  imports: [NgClass, SidebarComponent],
+  imports: [NgClass, SidebarComponent, ReactiveFormsModule],
   templateUrl: './pedidos.html',
   styleUrl: './pedidos.css',
 })
@@ -122,10 +148,26 @@ export class Pedidos {
   readonly mesas = signal<Mesa[]>([]);
 
   readonly modalNuevoAbierto = signal(false);
-  readonly nuevoMesaId = signal<number | null>(null);
-  readonly nuevoItems = signal<ItemNuevoPedido[]>([]);
-  readonly detallePlatoId = signal<number | null>(null);
-  readonly detalleCantidad = signal(1);
+
+  /** Formulario reactivo del modal de nuevo pedido: mesa obligatoria y al menos un plato. */
+  readonly formularioNuevo = new FormGroup({
+    mesa: new FormControl<number | null>(null, { validators: [Validators.required] }),
+    items: new FormControl<ItemNuevoPedido[]>([], {
+      nonNullable: true,
+      validators: [alMenosUnPlato],
+    }),
+  });
+
+  /** Formulario reactivo del panel "Agregar plato" del pedido seleccionado. */
+  readonly formularioDetalle = new FormGroup({
+    plato: new FormControl<number | null>(null, { validators: [Validators.required] }),
+    cantidad: new FormControl<number | null>(1, {
+      validators: [Validators.required, enteroPositivo()],
+    }),
+  });
+
+  readonly cargandoNuevo = signal(false);
+  readonly cargandoDetalle = signal(false);
   readonly formError = signal('');
 
   readonly pageSize = 6;
@@ -301,13 +343,6 @@ export class Pedidos {
     this.selected().items.reduce((total, item) => total + item.cantidad, 0)
   );
 
-  readonly totalNuevoPedido = computed(() =>
-    this.nuevoItems().reduce((total, item) => {
-      const plato = this.platos().find((p) => p.id === item.platoId);
-      return total + (plato?.precio ?? 0) * item.cantidad;
-    }, 0)
-  );
-
   constructor() {
     this.cargarDatos();
   }
@@ -382,6 +417,48 @@ export class Pedidos {
     return `${integer.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${decimals}`;
   }
 
+  totalNuevoPedido(): number {
+    return this.formularioNuevo.controls.items.value.reduce((total, item) => {
+      const plato = this.platos().find((p) => p.id === item.platoId);
+      return total + (plato?.precio ?? 0) * item.cantidad;
+    }, 0);
+  }
+
+  mensajeErrorMesa(): string | null {
+    const control = this.formularioNuevo.controls.mesa;
+    return control.touched && control.hasError('required')
+      ? 'Selecciona una mesa.'
+      : null;
+  }
+
+  mensajeErrorPlatos(): string | null {
+    const control = this.formularioNuevo.controls.items;
+    return control.touched && control.hasError('sinPlatos')
+      ? 'Agrega al menos un plato al pedido.'
+      : null;
+  }
+
+  mensajeErrorPlatoDetalle(): string | null {
+    const control = this.formularioDetalle.controls.plato;
+    return control.touched && control.hasError('required')
+      ? 'Selecciona un plato para agregar.'
+      : null;
+  }
+
+  mensajeErrorCantidad(): string | null {
+    const control = this.formularioDetalle.controls.cantidad;
+    if (!control.touched) {
+      return null;
+    }
+    if (control.hasError('required')) {
+      return 'La cantidad es obligatoria.';
+    }
+    if (control.hasError('cantidadInvalida')) {
+      return 'La cantidad debe ser un entero mayor a 0.';
+    }
+    return null;
+  }
+
   toggleSidebar(): void {
     this.sidebarOpen.update((open) => !open);
   }
@@ -397,8 +474,10 @@ export class Pedidos {
 
   abrirNuevoPedido(): void {
     this.formError.set('');
-    this.nuevoItems.set([]);
-    this.nuevoMesaId.set(this.mesas()[0]?.id ?? null);
+    this.formularioNuevo.reset({
+      mesa: this.mesas()[0]?.id ?? null,
+      items: [],
+    });
     this.modalNuevoAbierto.set(true);
     this.cargarCatalogo();
   }
@@ -408,40 +487,50 @@ export class Pedidos {
     this.formError.set('');
   }
 
-  onNuevaMesa(event: Event): void {
-    this.nuevoMesaId.set(Number((event.target as HTMLSelectElement).value));
-  }
-
   agregarNuevoItem(event: Event): void {
     const platoId = Number((event.target as HTMLSelectElement).value);
+    const items = this.formularioNuevo.controls.items;
     if (!platoId) {
+      items.markAsTouched();
       return;
     }
-    this.nuevoItems.update((items) => {
-      const existente = items.find((item) => item.platoId === platoId);
-      return existente
-        ? items.map((item) =>
+    const existente = items.value.find((item) => item.platoId === platoId);
+    items.setValue(
+      existente
+        ? items.value.map((item) =>
             item.platoId === platoId ? { ...item, cantidad: item.cantidad + 1 } : item
           )
-        : [...items, { platoId, cantidad: 1 }];
-    });
+        : [...items.value, { platoId, cantidad: 1 }],
+    );
+    items.markAsDirty();
+    items.markAsTouched();
     (event.target as HTMLSelectElement).value = '';
   }
 
   cambiarNuevaCantidad(platoId: number, delta: number): void {
-    this.nuevoItems.update((items) =>
-      items
+    const items = this.formularioNuevo.controls.items;
+    items.setValue(
+      items.value
         .map((item) =>
           item.platoId === platoId ? { ...item, cantidad: item.cantidad + delta } : item
         )
-        .filter((item) => item.cantidad > 0)
+        .filter((item) => item.cantidad > 0),
     );
+    items.markAsDirty();
+    items.markAsTouched();
   }
 
   crearPedido(): void {
-    const mesaId = this.nuevoMesaId();
+    this.formularioNuevo.markAllAsTouched();
+    if (this.formularioNuevo.invalid) {
+      this.formError.set('');
+      return;
+    }
+
+    const valores = this.formularioNuevo.getRawValue();
+    const mesaId = valores.mesa;
+    const items = valores.items;
     const empleadoId = this.sesion.empleadoId();
-    const items = this.nuevoItems();
 
     if (!mesaId) {
       this.formError.set('Selecciona una mesa.');
@@ -457,8 +546,10 @@ export class Pedidos {
     }
 
     this.formError.set('');
+    this.cargandoNuevo.set(true);
     this.pedidoService.crear({ mesaId, empleadoId, items }).subscribe({
       next: (respuesta) => {
+        this.cargandoNuevo.set(false);
         const pedido = this.mapearPedido(respuesta);
         this.pedidos.update((lista) => [pedido, ...lista]);
         this.selectedId.set(pedido.id);
@@ -466,45 +557,46 @@ export class Pedidos {
         this.cerrarNuevoPedido();
         this.notificaciones.exito(`Pedido ${pedido.id} creado correctamente.`);
       },
-      error: () => this.formError.set('No se pudo crear el pedido. Revisa los datos.'),
+      error: () => {
+        this.cargandoNuevo.set(false);
+        this.formError.set('No se pudo crear el pedido. Revisa los datos.');
+      },
     });
-  }
-
-  onDetallePlato(event: Event): void {
-    const valor = Number((event.target as HTMLSelectElement).value);
-    this.detallePlatoId.set(valor || null);
-  }
-
-  onDetalleCantidad(event: Event): void {
-    const valor = Number((event.target as HTMLInputElement).value);
-    this.detalleCantidad.set(Number.isFinite(valor) && valor > 0 ? Math.floor(valor) : 1);
   }
 
   agregarDetalle(): void {
     const pedido = this.selected();
-    const platoId = this.detallePlatoId();
-    const cantidad = this.detalleCantidad();
-
     if (!this.esEditable(pedido)) {
       this.notificaciones.advertencia('Solo se pueden modificar pedidos pendientes.');
       return;
     }
-    if (!platoId || pedido.idNumero === 0) {
+
+    this.formularioDetalle.markAllAsTouched();
+    if (this.formularioDetalle.invalid) {
+      this.formError.set('');
+      return;
+    }
+
+    const { plato, cantidad } = this.formularioDetalle.getRawValue();
+    if (plato === null || cantidad === null || pedido.idNumero === 0) {
       this.formError.set('Selecciona un plato para agregar.');
       return;
     }
+
     this.formError.set('');
-    this.pedidoService
-      .agregarDetalle({ pedidoId: pedido.idNumero, platoId, cantidad })
-      .subscribe({
-        next: () => {
-          this.actualizarPedido(pedido.idNumero);
-          this.detallePlatoId.set(null);
-          this.detalleCantidad.set(1);
-          this.notificaciones.exito('Plato agregado al pedido.');
-        },
-        error: () => this.notificaciones.error('No se pudo agregar el plato al pedido.'),
-      });
+    this.cargandoDetalle.set(true);
+    this.pedidoService.agregarDetalle({ pedidoId: pedido.idNumero, platoId: plato, cantidad }).subscribe({
+      next: () => {
+        this.cargandoDetalle.set(false);
+        this.actualizarPedido(pedido.idNumero);
+        this.formularioDetalle.reset({ plato: null, cantidad: 1 });
+        this.notificaciones.exito('Plato agregado al pedido.');
+      },
+      error: () => {
+        this.cargandoDetalle.set(false);
+        this.notificaciones.error('No se pudo agregar el plato al pedido.');
+      },
+    });
   }
 
   cambiarCantidad(item: PedidoItem, delta: number): void {

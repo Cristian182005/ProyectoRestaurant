@@ -1,4 +1,12 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import {
+  AbstractControl,
+  FormControl,
+  FormGroup,
+  ReactiveFormsModule,
+  ValidatorFn,
+  Validators,
+} from '@angular/forms';
 import { Router } from '@angular/router';
 import { MODULOS, Modulo, PermisosService, ROLES_POR_MODULO } from '../core/permisos.service';
 import { SesionService } from '../core/sesion.service';
@@ -45,9 +53,71 @@ const ETIQUETAS_MODULO: Record<Modulo, string> = {
   usuarios: 'Usuarios y permisos',
 };
 
+/** Formato de teléfono que acepta el backend (RegistroUsuarioDTO). */
+const TELEFONO_REGEX = /^\+?[0-9 ()-]{7,20}$/;
+
+/** Formato de correo que valida el backend (UsuarioService.CORREO). */
+const CORREO_REGEX = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
+
+function valorLimpio(control: AbstractControl): string {
+  return typeof control.value === 'string' ? control.value.trim() : '';
+}
+
+function requerido(): ValidatorFn {
+  return (control) => (valorLimpio(control) ? null : { required: true });
+}
+
+function maxLargo(limite: number): ValidatorFn {
+  return (control) => (valorLimpio(control).length > limite ? { maxlength: true } : null);
+}
+
+function correoValido(): ValidatorFn {
+  return (control) => {
+    const valor = valorLimpio(control);
+    if (!valor || CORREO_REGEX.test(valor)) {
+      return null;
+    }
+    return { email: true };
+  };
+}
+
+function telefonoValido(): ValidatorFn {
+  return (control) => {
+    const valor = valorLimpio(control);
+    if (!valor) {
+      return null;
+    }
+    if (valor.length > 20) {
+      return { maxlength: true };
+    }
+    return TELEFONO_REGEX.test(valor) ? null : { pattern: true };
+  };
+}
+
+/** La confirmación debe coincidir con la contraseña (validación de grupo). */
+const contrasenasCoinciden: ValidatorFn = (grupo) => {
+  const password = grupo.get('password');
+  const confirmar = grupo.get('confirmar');
+  if (!password || !confirmar) {
+    return null;
+  }
+  if (!password.value || !confirmar.value) {
+    return null;
+  }
+  return password.value === confirmar.value ? null : { contrasenasNoCoinciden: true };
+};
+
+function conmutarControl(control: AbstractControl, activo: boolean): void {
+  if (activo && control.disabled) {
+    control.enable();
+  } else if (!activo && control.enabled) {
+    control.disable();
+  }
+}
+
 @Component({
   selector: 'app-usuarios-roles',
-  imports: [SidebarComponent],
+  imports: [SidebarComponent, ReactiveFormsModule],
   templateUrl: './usuarios-roles.html',
   styleUrl: './usuarios-roles.css',
 })
@@ -79,12 +149,33 @@ export class UsuariosRoles {
 
   readonly modalModo = signal<ModoModal | null>(null);
   readonly usuarioEditado = signal<Usuario | null>(null);
-  readonly formNombre = signal('');
-  readonly formCorreo = signal('');
-  readonly formPassword = signal('');
-  readonly formTelefono = signal('');
-  readonly formDireccion = signal('');
-  readonly formRol = signal<RolUsuario>('MOZO');
+
+  /** Formulario reactivo único del modal: crear / editar / restablecer contraseña. */
+  readonly formulario = new FormGroup(
+    {
+      nombre: new FormControl('', {
+        nonNullable: true,
+        validators: [requerido(), maxLargo(100)],
+      }),
+      email: new FormControl('', {
+        nonNullable: true,
+        validators: [requerido(), correoValido(), maxLargo(150)],
+      }),
+      telefono: new FormControl('', { nonNullable: true, validators: [telefonoValido()] }),
+      direccion: new FormControl('', { nonNullable: true, validators: [maxLargo(255)] }),
+      rol: new FormControl<RolUsuario>('MOZO', {
+        nonNullable: true,
+        validators: [Validators.required],
+      }),
+      password: new FormControl('', {
+        nonNullable: true,
+        validators: [requerido(), Validators.minLength(6), Validators.maxLength(255)],
+      }),
+      confirmar: new FormControl('', { nonNullable: true, validators: [requerido()] }),
+    },
+    { validators: contrasenasCoinciden },
+  );
+
   readonly formError = signal('');
 
   readonly aviso = signal('');
@@ -236,34 +327,69 @@ export class UsuariosRoles {
   // ----------------------------------------------------------------
 
   abrirCrear(): void {
-    this.formNombre.set('');
-    this.formCorreo.set('');
-    this.formPassword.set('');
-    this.formTelefono.set('');
-    this.formDireccion.set('');
-    this.formRol.set('MOZO');
-    this.formError.set('');
+    this.formulario.reset({
+      nombre: '',
+      email: '',
+      telefono: '',
+      direccion: '',
+      rol: 'MOZO',
+      password: '',
+      confirmar: '',
+    });
     this.usuarioEditado.set(null);
+    this.configurarControles('crear', null);
+    this.formError.set('');
     this.modalModo.set('crear');
   }
 
   abrirEditar(usuario: Usuario): void {
-    this.formNombre.set(usuario.nombre ?? '');
-    this.formCorreo.set(usuario.email);
-    this.formPassword.set('');
-    this.formTelefono.set(usuario.telefono ?? '');
-    this.formDireccion.set(usuario.direccion ?? '');
-    this.formRol.set(usuario.rol);
-    this.formError.set('');
+    this.formulario.reset({
+      nombre: usuario.nombre ?? '',
+      email: usuario.email,
+      telefono: usuario.telefono ?? '',
+      direccion: usuario.direccion ?? '',
+      rol: usuario.rol,
+      password: '',
+      confirmar: '',
+    });
     this.usuarioEditado.set(usuario);
+    this.configurarControles('editar', usuario);
+    this.formError.set('');
     this.modalModo.set('editar');
   }
 
   abrirPassword(usuario: Usuario): void {
-    this.formPassword.set('');
-    this.formError.set('');
+    this.formulario.reset({
+      nombre: '',
+      email: '',
+      telefono: '',
+      direccion: '',
+      rol: 'MOZO',
+      password: '',
+      confirmar: '',
+    });
     this.usuarioEditado.set(usuario);
+    this.configurarControles('password', usuario);
+    this.formError.set('');
     this.modalModo.set('password');
+  }
+
+  /** Activa o desactiva los controles según el modo del modal. */
+  private configurarControles(modo: ModoModal, usuario: Usuario | null): void {
+    const controles = this.formulario.controls;
+    const modoUsuario = modo === 'crear' || modo === 'editar';
+    const modoPassword = modo === 'crear' || modo === 'password';
+
+    conmutarControl(controles.nombre, modoUsuario);
+    conmutarControl(controles.email, modoUsuario);
+    conmutarControl(controles.telefono, modoUsuario);
+    conmutarControl(controles.direccion, modoUsuario);
+    conmutarControl(controles.password, modoPassword);
+    conmutarControl(controles.confirmar, modoPassword);
+    conmutarControl(
+      controles.rol,
+      modoUsuario && !(modo === 'editar' && this.esElUsuarioActual(usuario)),
+    );
   }
 
   abrirPasswordDelEditado(): void {
@@ -279,31 +405,88 @@ export class UsuariosRoles {
     this.formError.set('');
   }
 
-  onFormNombre(event: Event): void {
-    this.formNombre.set((event.target as HTMLInputElement).value);
+  mensajeErrorNombre(): string | null {
+    const control = this.formulario.controls.nombre;
+    if (!control.touched || control.valid) {
+      return null;
+    }
+    if (control.hasError('required')) {
+      return 'El nombre es obligatorio.';
+    }
+    return 'El nombre no puede superar los 100 caracteres.';
   }
 
-  onFormCorreo(event: Event): void {
-    this.formCorreo.set((event.target as HTMLInputElement).value);
+  mensajeErrorCorreo(): string | null {
+    const control = this.formulario.controls.email;
+    if (!control.touched || control.valid) {
+      return null;
+    }
+    if (control.hasError('required')) {
+      return 'El correo es obligatorio.';
+    }
+    if (control.hasError('maxlength')) {
+      return 'El correo no puede superar los 150 caracteres.';
+    }
+    return 'Ingresa un correo corporativo válido.';
   }
 
-  onFormPassword(event: Event): void {
-    this.formPassword.set((event.target as HTMLInputElement).value);
+  mensajeErrorTelefono(): string | null {
+    const control = this.formulario.controls.telefono;
+    if (!control.touched || control.valid) {
+      return null;
+    }
+    if (control.hasError('maxlength')) {
+      return 'El teléfono no puede superar los 20 caracteres.';
+    }
+    return 'El teléfono debe tener entre 7 y 20 caracteres (números, espacios, guiones, paréntesis o +).';
   }
 
-  onFormTelefono(event: Event): void {
-    this.formTelefono.set((event.target as HTMLInputElement).value);
+  mensajeErrorDireccion(): string | null {
+    const control = this.formulario.controls.direccion;
+    if (!control.touched || control.valid) {
+      return null;
+    }
+    return 'La dirección no puede superar los 255 caracteres.';
   }
 
-  onFormDireccion(event: Event): void {
-    this.formDireccion.set((event.target as HTMLInputElement).value);
+  mensajeErrorPassword(): string | null {
+    const control = this.formulario.controls.password;
+    if (!control.touched || control.valid) {
+      return null;
+    }
+    if (control.hasError('required')) {
+      return 'La contraseña es obligatoria.';
+    }
+    if (control.hasError('maxlength')) {
+      return 'La contraseña no puede superar los 255 caracteres.';
+    }
+    return 'La contraseña debe tener al menos 6 caracteres.';
   }
 
-  onFormRol(event: Event): void {
-    this.formRol.set((event.target as HTMLSelectElement).value as RolUsuario);
+  mensajeErrorConfirmar(): string | null {
+    const control = this.formulario.controls.confirmar;
+    if (!control.touched) {
+      return null;
+    }
+    if (control.hasError('required')) {
+      return 'Confirma la contraseña.';
+    }
+    if (this.formulario.hasError('contrasenasNoCoinciden')) {
+      return 'Las contraseñas no coinciden.';
+    }
+    return null;
   }
 
   guardar(): void {
+    this.formulario.markAllAsTouched();
+
+    if (this.formulario.invalid) {
+      this.formError.set(this.primerErrorDeValidacion());
+      return;
+    }
+
+    this.formError.set('');
+
     switch (this.modalModo()) {
       case 'crear':
         this.crearUsuario();
@@ -319,36 +502,50 @@ export class UsuariosRoles {
     }
   }
 
+  private primerErrorDeValidacion(): string {
+    const controles = this.formulario.controls;
+
+    if (controles.nombre.invalid) {
+      return 'Ingresa el nombre completo del usuario.';
+    }
+    if (controles.email.invalid) {
+      return 'Ingresa un correo corporativo válido.';
+    }
+    if (controles.telefono.invalid) {
+      return 'El teléfono no tiene un formato válido.';
+    }
+    if (controles.direccion.invalid) {
+      return 'La dirección no puede superar los 255 caracteres.';
+    }
+    if (controles.password.invalid) {
+      return controles.password.hasError('maxlength')
+        ? 'La contraseña no puede superar los 255 caracteres.'
+        : 'La contraseña debe tener al menos 6 caracteres.';
+    }
+    if (controles.confirmar.invalid) {
+      return 'Confirma la contraseña.';
+    }
+    if (this.formulario.hasError('contrasenasNoCoinciden')) {
+      return 'Las contraseñas no coinciden.';
+    }
+    return 'Revisa los campos marcados.';
+  }
+
   private crearUsuario(): void {
-    const nombre = this.formNombre().trim();
-    const correo = this.formCorreo().trim();
-    const password = this.formPassword();
-    const rol = this.formRol();
+    const valores = this.formulario.getRawValue();
+    const nombre = valores.nombre.trim();
+    const correo = valores.email.trim();
 
-    if (!nombre) {
-      this.formError.set('Ingresa el nombre completo del usuario.');
-      return;
-    }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) {
-      this.formError.set('Ingresa un correo corporativo válido.');
-      return;
-    }
-    if (password.length < 6) {
-      this.formError.set('La contraseña debe tener al menos 6 caracteres.');
-      return;
-    }
-
-    this.formError.set('');
     this.cargandoAccion.set(true);
 
     this.usuariosService
       .crear({
         email: correo,
-        password,
+        password: valores.password,
         nombre,
-        telefono: this.formTelefono().trim() || null,
-        direccion: this.formDireccion().trim() || null,
-        rol,
+        telefono: valores.telefono.trim() || null,
+        direccion: valores.direccion.trim() || null,
+        rol: valores.rol,
       })
       .subscribe({
         next: (usuario) => {
@@ -371,32 +568,22 @@ export class UsuariosRoles {
       return;
     }
 
-    const nombre = this.formNombre().trim();
-    const correo = this.formCorreo().trim();
-    if (!nombre) {
-      this.formError.set('Ingresa el nombre completo del usuario.');
-      return;
-    }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) {
-      this.formError.set('Ingresa un correo corporativo válido.');
-      return;
-    }
+    const valores = this.formulario.getRawValue();
 
-    this.formError.set('');
     this.cargandoAccion.set(true);
 
     this.usuariosService
       .actualizar(usuario.id, {
-        nombre,
-        email: correo,
-        telefono: this.formTelefono().trim() || null,
-        direccion: this.formDireccion().trim() || null,
+        nombre: valores.nombre.trim(),
+        email: valores.email.trim(),
+        telefono: valores.telefono.trim() || null,
+        direccion: valores.direccion.trim() || null,
       })
       .subscribe({
         next: () => {
-          const rolCambiado = this.formRol() !== usuario.rol && !this.esElUsuarioActual(usuario);
+          const rolCambiado = valores.rol !== usuario.rol && !this.esElUsuarioActual(usuario);
           if (rolCambiado) {
-            this.aplicarCambioDeRol(usuario);
+            this.aplicarCambioDeRol(usuario, valores.rol);
             return;
           }
           this.finalizarEdicion(usuario, 'Actualizó los datos del usuario');
@@ -408,12 +595,12 @@ export class UsuariosRoles {
       });
   }
 
-  private aplicarCambioDeRol(usuario: Usuario): void {
-    this.usuariosService.cambiarRol(usuario.id, this.formRol()).subscribe({
+  private aplicarCambioDeRol(usuario: Usuario, rol: RolUsuario): void {
+    this.usuariosService.cambiarRol(usuario.id, rol).subscribe({
       next: () => {
         this.finalizarEdicion(
           usuario,
-          `Cambió el rol de ${usuario.nombre ?? usuario.email} a ${this.formRol()}`,
+          `Cambió el rol de ${usuario.nombre ?? usuario.email} a ${rol}`,
         );
       },
       error: (mensaje: string) => {
@@ -437,13 +624,8 @@ export class UsuariosRoles {
       return;
     }
 
-    const password = this.formPassword();
-    if (password.length < 6) {
-      this.formError.set('La contraseña debe tener al menos 6 caracteres.');
-      return;
-    }
+    const password = this.formulario.controls.password.value;
 
-    this.formError.set('');
     this.cargandoAccion.set(true);
 
     this.usuariosService.cambiarPassword(usuario.id, password).subscribe({

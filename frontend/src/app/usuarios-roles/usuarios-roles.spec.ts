@@ -1,5 +1,5 @@
-﻿import { TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+﻿import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { Subject, of, throwError } from 'rxjs';
 import { Usuario, UsuarioService } from '../core/usuario.service';
 import { UsuariosRoles } from './usuarios-roles';
 
@@ -56,6 +56,29 @@ const USUARIOS: Usuario[] = [
 
 describe('UsuariosRoles', () => {
   let service: jasmine.SpyObj<UsuarioService>;
+
+  const textoError = (fixture: ComponentFixture<UsuariosRoles>, id: string): string => {
+    const elemento = (fixture.nativeElement as HTMLElement).querySelector(`#${id}`);
+    return elemento?.textContent?.trim() ?? '';
+  };
+
+  const botonGuardar = (fixture: ComponentFixture<UsuariosRoles>): HTMLButtonElement | null => {
+    return (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      'button[type="submit"]',
+    );
+  };
+
+  const llenarFormularioCrear = (component: UsuariosRoles): void => {
+    component.formulario.setValue({
+      nombre: 'Ana Torres',
+      email: 'ana.torres@elhornero.pe',
+      telefono: '',
+      direccion: '',
+      rol: 'CAJERO',
+      password: 'secreta123',
+      confirmar: 'secreta123',
+    });
+  };
 
   beforeEach(async () => {
     service = jasmine.createSpyObj<UsuarioService>('UsuarioService', [
@@ -183,10 +206,7 @@ describe('UsuariosRoles', () => {
     fixture.detectChanges();
 
     component.abrirCrear();
-    component.formNombre.set('Ana Torres');
-    component.formCorreo.set('ana.torres@elhornero.pe');
-    component.formPassword.set('secreta123');
-    component.formRol.set('CAJERO');
+    llenarFormularioCrear(component);
     component.guardar();
     fixture.detectChanges();
 
@@ -211,11 +231,11 @@ describe('UsuariosRoles', () => {
     component.guardar();
     expect(component.formError()).toContain('nombre completo');
 
-    component.formNombre.set('Ana Torres');
+    component.formulario.controls.nombre.setValue('Ana Torres');
     component.guardar();
     expect(component.formError()).toContain('correo corporativo');
 
-    component.formCorreo.set('ana.torres@elhornero.pe');
+    component.formulario.controls.email.setValue('ana.torres@elhornero.pe');
     component.guardar();
     expect(component.formError()).toContain('al menos 6 caracteres');
 
@@ -229,10 +249,10 @@ describe('UsuariosRoles', () => {
     fixture.detectChanges();
 
     component.abrirEditar(USUARIOS[1]);
-    expect(component.formCorreo()).toBe('rosa.huaman@elhornero.pe');
-    expect(component.formRol()).toBe('CAJERO');
+    expect(component.formulario.controls.email.value).toBe('rosa.huaman@elhornero.pe');
+    expect(component.formulario.getRawValue().rol).toBe('CAJERO');
 
-    component.formNombre.set('Rosa Huamán Vargas');
+    component.formulario.controls.nombre.setValue('Rosa Huamán Vargas');
     component.guardar();
     fixture.detectChanges();
 
@@ -251,12 +271,211 @@ describe('UsuariosRoles', () => {
     fixture.detectChanges();
 
     component.abrirPassword(USUARIOS[2]);
-    component.formPassword.set('nuevaClave123');
+    component.formulario.controls.password.setValue('nuevaClave123');
+    component.formulario.controls.confirmar.setValue('nuevaClave123');
     component.guardar();
     fixture.detectChanges();
 
     expect(service.cambiarPassword).toHaveBeenCalledWith(3, 'nuevaClave123');
     expect(component.modalModo()).toBeNull();
     expect(component.auditoria()[0].accion).toContain('Restableció la contraseña');
+  });
+
+  it('crea un usuario con teléfono y dirección válidos', () => {
+    const fixture = TestBed.createComponent(UsuariosRoles);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    component.abrirCrear();
+    component.formulario.setValue({
+      nombre: 'Ana Torres',
+      email: 'ana.torres@elhornero.pe',
+      telefono: '999 888 777',
+      direccion: 'Av. El Hornero 123',
+      rol: 'CAJERO',
+      password: 'secreta123',
+      confirmar: 'secreta123',
+    });
+    component.guardar();
+    fixture.detectChanges();
+
+    expect(service.crear).toHaveBeenCalledWith({
+      email: 'ana.torres@elhornero.pe',
+      password: 'secreta123',
+      nombre: 'Ana Torres',
+      telefono: '999 888 777',
+      direccion: 'Av. El Hornero 123',
+      rol: 'CAJERO',
+    });
+    expect(component.modalModo()).toBeNull();
+    expect(component.aviso()).toContain('creado correctamente');
+  });
+
+  it('muestra errores por campo y no envía el formulario vacío', () => {
+    const fixture = TestBed.createComponent(UsuariosRoles);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    component.abrirCrear();
+    component.guardar();
+    fixture.detectChanges();
+
+    expect(service.crear).not.toHaveBeenCalled();
+    expect(textoError(fixture, 'error-nombre')).toContain('El nombre es obligatorio');
+    expect(textoError(fixture, 'error-correo')).toContain('El correo es obligatorio');
+    expect(component.formError()).toContain('nombre completo');
+  });
+
+  it('rechaza un correo con formato inválido', () => {
+    const fixture = TestBed.createComponent(UsuariosRoles);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    component.abrirCrear();
+    component.formulario.controls.nombre.setValue('Ana Torres');
+    component.formulario.controls.email.setValue('no-es-un-correo');
+    component.formulario.controls.password.setValue('secreta123');
+    component.formulario.controls.confirmar.setValue('secreta123');
+    component.guardar();
+    fixture.detectChanges();
+
+    expect(service.crear).not.toHaveBeenCalled();
+    expect(textoError(fixture, 'error-correo')).toContain('correo corporativo válido');
+  });
+
+  it('valida las longitudes máximas de nombre, correo y dirección', () => {
+    const fixture = TestBed.createComponent(UsuariosRoles);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    component.abrirCrear();
+    component.formulario.controls.nombre.setValue('a'.repeat(101));
+    component.formulario.controls.email.setValue(`${'a'.repeat(150)}@elhornero.pe`);
+    component.formulario.controls.direccion.setValue('d'.repeat(256));
+    component.guardar();
+    fixture.detectChanges();
+
+    expect(service.crear).not.toHaveBeenCalled();
+    expect(textoError(fixture, 'error-nombre')).toContain('100 caracteres');
+    expect(textoError(fixture, 'error-correo')).toContain('150 caracteres');
+    expect(textoError(fixture, 'error-direccion')).toContain('255 caracteres');
+  });
+
+  it('rechaza un teléfono con formato no válido', () => {
+    const fixture = TestBed.createComponent(UsuariosRoles);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    component.abrirCrear();
+    component.formulario.controls.nombre.setValue('Ana Torres');
+    component.formulario.controls.email.setValue('ana.torres@elhornero.pe');
+    component.formulario.controls.telefono.setValue('abc');
+    component.formulario.controls.password.setValue('secreta123');
+    component.formulario.controls.confirmar.setValue('secreta123');
+    component.guardar();
+    fixture.detectChanges();
+
+    expect(service.crear).not.toHaveBeenCalled();
+    expect(textoError(fixture, 'error-telefono')).toContain('7 y 20');
+  });
+
+  it('no guarda cuando las contraseñas no coinciden', () => {
+    const fixture = TestBed.createComponent(UsuariosRoles);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    component.abrirCrear();
+    component.formulario.controls.nombre.setValue('Ana Torres');
+    component.formulario.controls.email.setValue('ana.torres@elhornero.pe');
+    component.formulario.controls.password.setValue('secreta123');
+    component.formulario.controls.confirmar.setValue('otraClave456');
+    component.guardar();
+    fixture.detectChanges();
+
+    expect(service.crear).not.toHaveBeenCalled();
+    expect(textoError(fixture, 'error-confirmar')).toContain('no coinciden');
+    expect(component.formError()).toContain('no coinciden');
+  });
+
+  it('cambia el rol de un usuario a través del backend', () => {
+    const fixture = TestBed.createComponent(UsuariosRoles);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    component.abrirEditar(USUARIOS[1]);
+    component.formulario.controls.rol.setValue('MOZO');
+    component.guardar();
+    fixture.detectChanges();
+
+    expect(service.actualizar).toHaveBeenCalledWith(2, {
+      nombre: 'Rosa Huamán',
+      email: 'rosa.huaman@elhornero.pe',
+      telefono: '999222333',
+      direccion: 'Jr. Piura 456',
+    });
+    expect(service.cambiarRol).toHaveBeenCalledWith(2, 'MOZO');
+    expect(component.auditoria()[0].accion).toContain('Cambió el rol');
+    expect(component.modalModo()).toBeNull();
+  });
+
+  it('muestra el error devuelto por el backend al crear un usuario', () => {
+    const fixture = TestBed.createComponent(UsuariosRoles);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    service.crear.and.returnValue(throwError(() => 'Ya existe un usuario con el correo'));
+    component.abrirCrear();
+    llenarFormularioCrear(component);
+    component.guardar();
+    fixture.detectChanges();
+
+    expect(component.formError()).toContain('Ya existe un usuario');
+    expect(component.modalModo()).toBe('crear');
+    expect(component.cargandoAccion()).toBeFalse();
+  });
+
+  it('permite guardar el formulario presionando Enter', () => {
+    const fixture = TestBed.createComponent(UsuariosRoles);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    component.abrirCrear();
+    llenarFormularioCrear(component);
+    fixture.detectChanges();
+
+    const formulario = (fixture.nativeElement as HTMLElement).querySelector<HTMLFormElement>(
+      '.usuarios-roles-modal',
+    );
+    expect(formulario).not.toBeNull();
+    formulario?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    fixture.detectChanges();
+
+    expect(service.crear).toHaveBeenCalledTimes(1);
+    expect(component.modalModo()).toBeNull();
+  });
+
+  it('deshabilita el botón mientras el formulario sea inválido o esté procesando', () => {
+    const fixture = TestBed.createComponent(UsuariosRoles);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    component.abrirCrear();
+    fixture.detectChanges();
+    expect(botonGuardar(fixture)?.disabled).toBeTrue();
+
+    llenarFormularioCrear(component);
+    fixture.detectChanges();
+    expect(botonGuardar(fixture)?.disabled).toBeFalse();
+
+    const pendiente = new Subject<Usuario>();
+    service.crear.and.returnValue(pendiente);
+    component.guardar();
+    fixture.detectChanges();
+    expect(botonGuardar(fixture)?.disabled).toBeTrue();
+
+    pendiente.next(USUARIOS[0]);
+    pendiente.complete();
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('[role="dialog"]')).toBeNull();
   });
 });

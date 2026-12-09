@@ -557,40 +557,53 @@
             </ul>
 
             @if (esEditable()) {
-              <div class="mt-4 rounded-[10px] border border-cream-300 bg-cream-100 p-3">
+              <form
+                [formGroup]="formularioDetalle"
+                (ngSubmit)="agregarDetalle()"
+                novalidate
+                class="mt-4 rounded-[10px] border border-cream-300 bg-cream-100 p-3"
+              >
                 <p class="mb-2 text-[0.72rem] font-semibold text-ink-700">Agregar plato</p>
                 <div class="flex gap-2">
                   <select
+                    formControlName="plato"
                     class="h-9 min-w-0 flex-1 rounded-[8px] border border-cream-400 bg-white px-2 text-[0.74rem] text-ink-800"
-                    [value]="detallePlatoId() ?? ''"
-                    (change)="onDetallePlato($event)"
                     aria-label="Plato a agregar"
                   >
-                    <option value="">Selecciona un plato</option>
+                    <option [ngValue]="null">Selecciona un plato</option>
                     @for (plato of platos(); track plato.id) {
-                      <option [value]="plato.id">{{ plato.nombre }} · S/ {{ money(plato.precio) }}</option>
+                      <option [ngValue]="plato.id">{{ plato.nombre }} · S/ {{ money(plato.precio) }}</option>
                     }
                   </select>
                   <input
                     type="number"
                     min="1"
+                    formControlName="cantidad"
                     class="h-9 w-16 rounded-[8px] border border-cream-400 bg-white px-2 text-[0.74rem] text-ink-800"
-                    [value]="detalleCantidad()"
-                    (input)="onDetalleCantidad($event)"
                     aria-label="Cantidad a agregar"
                   />
                   <button
-                    type="button"
-                    class="h-9 rounded-[8px] bg-terra-600 px-3 text-[0.72rem] font-semibold text-white"
-                    (click)="agregarDetalle()"
+                    type="submit"
+                    class="h-9 rounded-[8px] bg-terra-600 px-3 text-[0.72rem] font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                    [disabled]="formularioDetalle.invalid || cargandoDetalle()"
                   >
                     Agregar
                   </button>
                 </div>
+                @if (mensajeErrorPlatoDetalle(); as mensaje) {
+                  <p id="error-plato-detalle" class="mt-2 text-[0.7rem] text-danger-700" role="alert">
+                    {{ mensaje }}
+                  </p>
+                }
+                @if (mensajeErrorCantidad(); as mensaje) {
+                  <p id="error-cantidad" class="mt-2 text-[0.7rem] text-danger-700" role="alert">
+                    {{ mensaje }}
+                  </p>
+                }
                 @if (formError()) {
                   <p class="mt-2 text-[0.7rem] text-danger-700">{{ formError() }}</p>
                 }
-              </div>
+              </form>
             }
 
             @if (selected().nota) {
@@ -690,7 +703,10 @@
       aria-hidden="true"
       (click)="cerrarNuevoPedido()"
     >
-      <div
+      <form
+        [formGroup]="formularioNuevo"
+        (ngSubmit)="crearPedido()"
+        novalidate
         class="w-full max-w-md rounded-[14px] border border-black/[0.07] bg-cream-50 p-5 shadow-card"
         role="dialog"
         aria-modal="true"
@@ -724,15 +740,19 @@
             </label>
             <select
               id="nuevo-mesa"
+              formControlName="mesa"
               class="h-[38px] w-full rounded-[10px] border border-cream-400 bg-white px-3 text-[0.8rem] text-ink-800"
-              [value]="nuevoMesaId() ?? ''"
-              (change)="onNuevaMesa($event)"
             >
-              <option value="">Selecciona una mesa</option>
+              <option [ngValue]="null">Selecciona una mesa</option>
               @for (mesa of mesas(); track mesa.id) {
-                <option [value]="mesa.id">Mesa {{ mesa.numero }} · {{ mesa.estado }}</option>
+                <option [ngValue]="mesa.id">Mesa {{ mesa.numero }} · {{ mesa.estado }}</option>
               }
             </select>
+            @if (mensajeErrorMesa(); as mensaje) {
+              <p id="error-mesa" class="mt-1.5 text-[0.7rem] text-danger-700" role="alert">
+                {{ mensaje }}
+              </p>
+            }
           </div>
 
           <div>
@@ -749,11 +769,16 @@
                 <option [value]="plato.id">{{ plato.nombre }} · S/ {{ money(plato.precio) }}</option>
               }
             </select>
+            @if (mensajeErrorPlatos(); as mensaje) {
+              <p id="error-platos" class="mt-1.5 text-[0.7rem] text-danger-700" role="alert">
+                {{ mensaje }}
+              </p>
+            }
           </div>
 
-          @if (nuevoItems().length > 0) {
+          @if (formularioNuevo.controls.items.value.length > 0) {
             <ul class="flex flex-col gap-2">
-              @for (item of nuevoItems(); track item.platoId) {
+              @for (item of formularioNuevo.controls.items.value; track item.platoId) {
                 <li class="flex items-center justify-between gap-2 text-[0.76rem] text-ink-700">
                   <span class="truncate">
                     {{ item.cantidad }} ×
@@ -802,14 +827,14 @@
             Cancelar
           </button>
           <button
-            type="button"
-            class="h-[38px] rounded-[10px] bg-terra-600 px-4 text-[0.8rem] font-semibold text-white"
-            (click)="crearPedido()"
+            type="submit"
+            class="h-[38px] rounded-[10px] bg-terra-600 px-4 text-[0.8rem] font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+            [disabled]="formularioNuevo.invalid || cargandoNuevo()"
           >
             Crear pedido
           </button>
         </div>
-      </div>
+      </form>
     </div>
   }
 

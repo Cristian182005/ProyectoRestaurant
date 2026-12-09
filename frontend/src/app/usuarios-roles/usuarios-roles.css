@@ -19,3 +19,9 @@
     animation: none;
   }
 }
+
+.field-error {
+  margin: 0.35rem 0 0;
+  font-size: 0.7rem;
+  color: #b85327;
+}
