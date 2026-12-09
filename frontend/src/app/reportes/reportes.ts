@@ -1,5 +1,14 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, OnDestroy, signal } from '@angular/core';
 import { Router } from '@angular/router';
+import {
+  AbstractControl,
+  FormControl,
+  FormGroup,
+  ReactiveFormsModule,
+  ValidationErrors,
+  ValidatorFn,
+  Validators,
+} from '@angular/forms';
 import { SesionService } from '../core/sesion.service';
 import { SidebarComponent } from '../shared/sidebar/sidebar.component';
 
@@ -40,7 +49,7 @@ interface KpiItem {
 
 @Component({
   selector: 'app-reportes',
-  imports: [SidebarComponent],
+  imports: [SidebarComponent, ReactiveFormsModule],
   templateUrl: './reportes.html',
 })
 export class Reportes {
@@ -52,10 +61,34 @@ export class Reportes {
   readonly dateLabel = 'Jue, 01 oct 2026';
 
   // Filtros pendientes (se aplican con el botón "Aplicar")
-  readonly desde = signal('2026-10-01');
-  readonly hasta = signal('2026-10-01');
-  readonly sucursal = signal('Chorrillos - Principal');
-  readonly turno = signal('Todos los turnos');
+  private readonly rangoValido: ValidatorFn = (
+    grupo: AbstractControl
+  ): ValidationErrors | null => {
+    const desde = grupo.get('desde')?.value as string;
+    const hasta = grupo.get('hasta')?.value as string;
+    if (!desde || !hasta) {
+      return null;
+    }
+    return desde > hasta ? { rangoInvalido: true } : null;
+  };
+
+  readonly formularioFiltros = new FormGroup(
+    {
+      desde: new FormControl('2026-10-01', {
+        nonNullable: true,
+        validators: [Validators.required],
+      }),
+      hasta: new FormControl('2026-10-01', {
+        nonNullable: true,
+        validators: [Validators.required],
+      }),
+      sucursal: new FormControl('Chorrillos - Principal', { nonNullable: true }),
+      turno: new FormControl('Todos los turnos', { nonNullable: true }),
+    },
+    { validators: [this.rangoValido] }
+  );
+
+  readonly enviado = signal(false);
 
   // Filtros que gobiernan los datos mostrados
   readonly aplicado = signal<FiltrosAplicados>({
@@ -298,40 +331,32 @@ export class Reportes {
 
   readonly resumenFecha = computed(() => this.fechaCorta(this.aplicado().hasta));
 
-  onDesde(event: Event): void {
-    this.desde.set((event.target as HTMLInputElement).value);
-  }
-
-  onHasta(event: Event): void {
-    this.hasta.set((event.target as HTMLInputElement).value);
-  }
-
-  onSucursal(event: Event): void {
-    this.sucursal.set((event.target as HTMLSelectElement).value);
-  }
-
-  onTurno(event: Event): void {
-    this.turno.set((event.target as HTMLSelectElement).value);
+  mensajeErrorFechas(): string | null {
+    if (!this.enviado()) {
+      return null;
+    }
+    const { desde, hasta } = this.formularioFiltros.controls;
+    if (desde.hasError('required') || hasta.hasError('required')) {
+      return 'Selecciona las fechas Desde y Hasta.';
+    }
+    if (this.formularioFiltros.hasError('rangoInvalido')) {
+      return 'La fecha "Desde" no puede ser posterior a la fecha "Hasta".';
+    }
+    return null;
   }
 
   aplicar(): void {
-    if (!this.desde() || !this.hasta()) {
-      this.mostrarAviso('Selecciona las fechas Desde y Hasta.');
-      return;
-    }
-    if (this.desde() > this.hasta()) {
-      this.mostrarAviso('La fecha "Desde" no puede ser posterior a la fecha "Hasta".');
+    this.enviado.set(true);
+    if (this.formularioFiltros.invalid) {
+      this.formularioFiltros.markAllAsTouched();
       return;
     }
 
-    this.aplicado.set({
-      desde: this.desde(),
-      hasta: this.hasta(),
-      sucursal: this.sucursal(),
-      turno: this.turno(),
-    });
+    const { desde, hasta, sucursal, turno } = this.formularioFiltros.getRawValue();
+    this.aplicado.set({ desde, hasta, sucursal, turno });
+    this.enviado.set(false);
     this.mostrarAviso(
-      `Reporte actualizado: ${this.sucursal()} · ${this.turno().toLowerCase()}.`
+      `Reporte actualizado: ${sucursal} · ${turno.toLowerCase()}.`
     );
   }
 
@@ -414,6 +439,13 @@ export class Reportes {
   onLogout(): void {
     this.sesion.cerrarSesion();
     void this.router.navigate(['/']);
+  }
+
+  ngOnDestroy(): void {
+    if (this.avisoTimer) {
+      clearTimeout(this.avisoTimer);
+      this.avisoTimer = null;
+    }
   }
 
   private diasRango(desde: string, hasta: string): number {

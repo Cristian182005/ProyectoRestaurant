@@ -102,7 +102,12 @@
         class="rounded-[14px] border border-black/[0.07] bg-cream-50 p-[18px] shadow-card"
         aria-label="Filtros del reporte"
       >
-        <div class="flex flex-wrap items-end gap-x-4 gap-y-3.5">
+        <form
+          class="flex flex-wrap items-end gap-x-4 gap-y-3.5"
+          [formGroup]="formularioFiltros"
+          (ngSubmit)="aplicar()"
+          novalidate
+        >
           <div class="w-[168px] max-w-full">
             <label for="rep-desde" class="mb-1.5 block text-[0.7rem] font-semibold text-ink-700">
               Desde
@@ -111,8 +116,7 @@
               <input
                 id="rep-desde"
                 type="date"
-                [value]="desde()"
-                (change)="onDesde($event)"
+                formControlName="desde"
                 class="h-[42px] w-full rounded-[10px] border border-cream-400 bg-white px-3 pr-8 text-[0.8rem] text-ink-800 outline-none transition-colors focus:border-terra-600/60 focus:ring-2 focus:ring-terra-600/15"
               />
             </div>
@@ -126,8 +130,7 @@
               <input
                 id="rep-hasta"
                 type="date"
-                [value]="hasta()"
-                (change)="onHasta($event)"
+                formControlName="hasta"
                 class="h-[42px] w-full rounded-[10px] border border-cream-400 bg-white px-3 pr-8 text-[0.8rem] text-ink-800 outline-none transition-colors focus:border-terra-600/60 focus:ring-2 focus:ring-terra-600/15"
               />
             </div>
@@ -143,8 +146,7 @@
             <div class="relative">
               <select
                 id="rep-sucursal"
-                [value]="sucursal()"
-                (change)="onSucursal($event)"
+                formControlName="sucursal"
                 class="h-[42px] w-full appearance-none rounded-[10px] border border-cream-400 bg-white pr-8 pl-3 text-[0.8rem] text-ink-800 outline-none transition-colors focus:border-terra-600/60 focus:ring-2 focus:ring-terra-600/15"
               >
                 @for (item of sucursales; track item) {
@@ -173,8 +175,7 @@
             <div class="relative">
               <select
                 id="rep-turno"
-                [value]="turno()"
-                (change)="onTurno($event)"
+                formControlName="turno"
                 class="h-[42px] w-full appearance-none rounded-[10px] border border-cream-400 bg-white pr-8 pl-3 text-[0.8rem] text-ink-800 outline-none transition-colors focus:border-terra-600/60 focus:ring-2 focus:ring-terra-600/15"
               >
                 @for (item of turnos; track item) {
@@ -198,9 +199,8 @@
 
           <div class="flex flex-wrap items-center gap-2.5">
             <button
-              type="button"
+              type="submit"
               class="h-[42px] rounded-[10px] bg-terra-600 px-5 text-[0.8rem] font-semibold text-white shadow-pill transition-colors hover:bg-terra-700"
-              (click)="aplicar()"
             >
               Aplicar
             </button>
@@ -250,7 +250,17 @@
               Excel
             </button>
           </div>
-        </div>
+
+          @if (mensajeErrorFechas()) {
+            <p
+              id="error-fechas"
+              role="alert"
+              class="w-full text-[0.7rem] text-danger-700"
+            >
+              {{ mensajeErrorFechas() }}
+            </p>
+          }
+        </form>
       </section>
 
       <!-- KPIs -->
