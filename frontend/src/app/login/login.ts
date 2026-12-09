@@ -1,5 +1,5 @@
 import { Component, OnDestroy, inject, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService, AuthResponse } from '../core/auth.service';
 
@@ -19,7 +19,7 @@ const ROLES_LEGIBLES: Record<string, string> = {
 
 @Component({
   selector: 'app-login',
-  imports: [FormsModule],
+  imports: [ReactiveFormsModule],
   templateUrl: './login.html',
   styleUrl: './login.css',
 })
@@ -27,8 +27,17 @@ export class Login implements OnDestroy {
   private readonly router = inject(Router);
   private readonly auth = inject(AuthService);
 
-  readonly email = signal('');
-  readonly password = signal('');
+  readonly formulario = new FormGroup({
+    email: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.email, Validators.maxLength(150)],
+    }),
+    password: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required],
+    }),
+  });
+
   readonly rememberMe = signal(true);
   readonly showPassword = signal(false);
   readonly cargando = signal(false);
@@ -41,14 +50,61 @@ export class Login implements OnDestroy {
   private temporizadorBienvenida?: ReturnType<typeof setTimeout>;
   private navegoAlDashboard = false;
 
-  onSubmit(): void {
-    const email = this.email().trim();
-    const password = this.password();
+  mensajeErrorEmail(): string | null {
+    const control = this.formulario.controls.email;
+    if (!control.touched || control.valid) {
+      return null;
+    }
+    if (control.hasError('required')) {
+      return 'El correo es obligatorio.';
+    }
+    if (control.hasError('maxlength')) {
+      return 'El correo no puede superar los 150 caracteres.';
+    }
+    if (control.hasError('email')) {
+      return 'Ingresa un correo electrónico válido.';
+    }
+    return null;
+  }
 
-    if (!email || !password) {
+  mensajeErrorPassword(): string | null {
+    const control = this.formulario.controls.password;
+    if (!control.touched || control.valid) {
+      return null;
+    }
+    if (control.hasError('required')) {
+      return 'La contraseña es obligatoria.';
+    }
+    return null;
+  }
+
+  normalizarCorreo(): void {
+    const control = this.formulario.controls.email;
+    const limpio = control.value.trim();
+    if (limpio !== control.value) {
+      control.setValue(limpio);
+    }
+  }
+
+  alternarRecordar(event: Event): void {
+    this.rememberMe.set((event.target as HTMLInputElement).checked);
+  }
+
+  onSubmit(): void {
+    const controlEmail = this.formulario.controls.email;
+    const email = controlEmail.value.trim();
+    if (email !== controlEmail.value) {
+      controlEmail.setValue(email);
+    }
+
+    this.formulario.markAllAsTouched();
+
+    if (this.formulario.invalid) {
       this.errorMessage.set('Ingresa tu correo y contraseña para continuar.');
       return;
     }
+
+    const password = this.formulario.controls.password.value;
 
     this.errorMessage.set('');
     this.aviso.set('');
