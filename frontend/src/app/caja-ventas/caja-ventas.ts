@@ -2,6 +2,13 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { NgClass } from '@angular/common';
 import { Router, ActivatedRoute } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import {
+  FormControl,
+  FormGroup,
+  ReactiveFormsModule,
+  ValidatorFn,
+  Validators,
+} from '@angular/forms';
 import { SidebarComponent } from '../shared/sidebar/sidebar.component';
 import {
   CajaService,
@@ -82,7 +89,7 @@ const ETIQUETAS_PAGO: Record<TipoPago, string> = {
 
 @Component({
   selector: 'app-caja-ventas',
-  imports: [NgClass, SidebarComponent],
+  imports: [NgClass, SidebarComponent, ReactiveFormsModule],
   templateUrl: './caja-ventas.html',
 })
 export class CajaVentas {
@@ -118,13 +125,49 @@ export class CajaVentas {
   readonly ultimoComprobante = signal<Comprobante | null>(null);
 
   readonly modalVentaAbierto = signal(false);
-  readonly formPedidoId = signal<number | null>(null);
-  readonly formTipoCliente = signal<TipoCliente>('natural');
-  readonly formClienteId = signal<number | null>(null);
-  readonly formTipoPago = signal<TipoPago>('EFECTIVO');
-  readonly formMontoRecibido = signal<number | null>(null);
+  readonly cargandoEmision = signal(false);
   readonly formError = signal('');
   readonly tiposPago = TIPOS_PAGO;
+
+  private readonly montoPositivo: ValidatorFn = (control) => {
+    const valor = control.value;
+    if (valor === null || valor === '') {
+      return null;
+    }
+    if (typeof valor !== 'number' || !Number.isFinite(valor) || valor <= 0) {
+      return { montoInvalido: true };
+    }
+    return null;
+  };
+
+  private readonly ventaValida: ValidatorFn = (grupo) => {
+    const pedidoId = grupo.get('pedido')?.value as number | null;
+    const monto = grupo.get('montoRecibido')?.value as number | null;
+    if (pedidoId === null || monto === null || !Number.isFinite(monto)) {
+      return null;
+    }
+    const pedido = this.pedidosEntregados().find((item) => item.id === pedidoId);
+    if (!pedido) {
+      return null;
+    }
+    return monto < pedido.total ? { montoMenorAlTotal: true } : null;
+  };
+
+  readonly formularioVenta = new FormGroup({
+    pedido: new FormControl<number | null>(null, { validators: [Validators.required] }),
+    tipoCliente: new FormControl<TipoCliente>('natural', {
+      nonNullable: true,
+      validators: [Validators.required],
+    }),
+    cliente: new FormControl<number | null>(null, { validators: [Validators.required] }),
+    tipoPago: new FormControl<TipoPago>('EFECTIVO', {
+      nonNullable: true,
+      validators: [Validators.required],
+    }),
+    montoRecibido: new FormControl<number | null>(null, {
+      validators: [Validators.required, this.montoPositivo],
+    }),
+  }, { validators: [this.ventaValida] });
 
   readonly pageSize = 6;
 
@@ -242,16 +285,18 @@ export class CajaVentas {
     () => this.comprobantes().find((row) => row.id === this.selectedId()) ?? COMPROBANTE_VACIO
   );
 
-  readonly clientesDelFormulario = computed(() =>
-    this.formTipoCliente() === 'natural' ? this.clientesNaturales() : this.clientesJuridicos()
-  );
+  clientesDelFormulario(): ClienteResponse[] {
+    return this.formularioVenta.controls.tipoCliente.value === 'natural'
+      ? this.clientesNaturales()
+      : this.clientesJuridicos();
+  }
 
   constructor() {
     this.cargarDatos();
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
       const pedido = params.get('pedido');
       if (pedido) {
-        this.formPedidoId.set(Number(pedido));
+        this.formularioVenta.controls.pedido.setValue(Number(pedido));
         this.abrirVenta();
       }
     });
@@ -346,11 +391,47 @@ export class CajaVentas {
     void this.router.navigate(['/']);
   }
 
+  mensajeErrorPedido(): string | null {
+    const control = this.formularioVenta.controls.pedido;
+    if (!control.touched) {
+      return null;
+    }
+    return control.hasError('required') ? 'Selecciona un pedido entregado.' : null;
+  }
+
+  mensajeErrorCliente(): string | null {
+    const control = this.formularioVenta.controls.cliente;
+    if (!control.touched) {
+      return null;
+    }
+    return control.hasError('required') ? 'Selecciona un cliente.' : null;
+  }
+
+  mensajeErrorMonto(): string | null {
+    const control = this.formularioVenta.controls.montoRecibido;
+    if (!control.touched) {
+      return null;
+    }
+    if (control.hasError('required') || control.hasError('montoInvalido')) {
+      return 'Ingresa un monto recibido mayor a cero.';
+    }
+    if (this.formularioVenta.hasError('montoMenorAlTotal')) {
+      return 'El monto recibido no puede ser menor al total del pedido.';
+    }
+    return null;
+  }
+
   abrirVenta(): void {
     this.formError.set('');
-    this.formClienteId.set(this.clientesDelFormulario()[0]?.id ?? null);
-    this.formTipoPago.set('EFECTIVO');
-    this.formMontoRecibido.set(null);
+    const pedidoActual = this.formularioVenta.controls.pedido.value;
+    const tipoClienteActual = this.formularioVenta.controls.tipoCliente.value;
+    this.formularioVenta.reset({
+      pedido: pedidoActual,
+      tipoCliente: tipoClienteActual,
+      cliente: this.clientesDelFormulario()[0]?.id ?? null,
+      tipoPago: 'EFECTIVO',
+      montoRecibido: null,
+    });
     this.modalVentaAbierto.set(true);
   }
 
@@ -359,71 +440,54 @@ export class CajaVentas {
     this.formError.set('');
   }
 
-  onFormPedido(event: Event): void {
-    this.formPedidoId.set(Number((event.target as HTMLSelectElement).value));
-  }
-
   onTipoCliente(event: Event): void {
-    this.formTipoCliente.set((event.target as HTMLSelectElement).value as TipoCliente);
-    this.formClienteId.set(this.clientesDelFormulario()[0]?.id ?? null);
-  }
-
-  onFormCliente(event: Event): void {
-    this.formClienteId.set(Number((event.target as HTMLSelectElement).value));
-  }
-
-  onFormTipoPago(event: Event): void {
-    this.formTipoPago.set((event.target as HTMLSelectElement).value as TipoPago);
-  }
-
-  onFormMonto(event: Event): void {
-    const valor = Number((event.target as HTMLInputElement).value);
-    this.formMontoRecibido.set(Number.isFinite(valor) ? valor : null);
+    const tipo = (event.target as HTMLSelectElement).value as TipoCliente;
+    this.formularioVenta.controls.tipoCliente.setValue(tipo);
+    this.formularioVenta.controls.cliente.setValue(this.clientesDelFormulario()[0]?.id ?? null);
   }
 
   emitirComprobante(): void {
-    const pedidoId = this.formPedidoId();
-    const clienteId = this.formClienteId();
-    const montoRecibido = this.formMontoRecibido();
-    const cajeroId = this.sesion.empleadoId();
+    this.formularioVenta.markAllAsTouched();
+    if (this.formularioVenta.invalid) {
+      this.formError.set('');
+      return;
+    }
 
-    if (!pedidoId) {
-      this.formError.set('Selecciona un pedido entregado.');
-      return;
-    }
-    if (!clienteId) {
-      this.formError.set('Selecciona un cliente.');
-      return;
-    }
+    const valores = this.formularioVenta.getRawValue();
+    const cajeroId = this.sesion.empleadoId();
     if (cajeroId === null) {
       this.formError.set('La sesión no tiene un cajero asociado.');
       return;
     }
-    if (montoRecibido === null || montoRecibido <= 0) {
-      this.formError.set('Ingresa un monto recibido mayor a cero.');
+    if (valores.pedido === null || valores.cliente === null || valores.montoRecibido === null) {
       return;
     }
 
-    const esNatural = this.formTipoCliente() === 'natural';
+    const esNatural = valores.tipoCliente === 'natural';
     this.formError.set('');
+    this.cargandoEmision.set(true);
     this.cajaService
       .emitir({
-        pedidoId,
+        pedidoId: valores.pedido,
         cajeroId,
-        tipoPago: this.formTipoPago(),
-        montoRecibido,
-        clienteNaturalId: esNatural ? clienteId : null,
-        clienteJuridicoId: esNatural ? null : clienteId,
+        tipoPago: valores.tipoPago,
+        montoRecibido: valores.montoRecibido,
+        clienteNaturalId: esNatural ? valores.cliente : null,
+        clienteJuridicoId: esNatural ? null : valores.cliente,
       })
       .subscribe({
         next: (comprobante) => {
+          this.cargandoEmision.set(false);
           this.ultimoComprobante.set(comprobante);
           this.cerrarVenta();
           this.cargarComprobantes();
           this.cargarResumen();
           this.notificaciones.exito(`Comprobante ${this.numeroComprobante(comprobante)} emitido.`);
         },
-        error: () => this.notificaciones.error('No se pudo emitir el comprobante.'),
+        error: () => {
+          this.cargandoEmision.set(false);
+          this.notificaciones.error('No se pudo emitir el comprobante.');
+        },
       });
   }
 

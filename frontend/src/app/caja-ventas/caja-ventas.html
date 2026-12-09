@@ -634,7 +634,10 @@
       aria-hidden="true"
       (click)="cerrarVenta()"
     >
-      <div
+      <form
+        [formGroup]="formularioVenta"
+        (ngSubmit)="emitirComprobante()"
+        novalidate
         class="w-full max-w-md rounded-[14px] border border-black/[0.07] bg-cream-50 p-5 shadow-card"
         role="dialog"
         aria-modal="true"
@@ -669,14 +672,18 @@
             <select
               id="venta-pedido"
               class="h-[38px] w-full rounded-[10px] border border-cream-400 bg-white px-3 text-[0.8rem] text-ink-800"
-              [value]="formPedidoId() ?? ''"
-              (change)="onFormPedido($event)"
+              formControlName="pedido"
             >
-              <option value="">Selecciona un pedido</option>
+              <option [ngValue]="null">Selecciona un pedido</option>
               @for (pedido of pedidosEntregados(); track pedido.id) {
-                <option [value]="pedido.id">Pedido #{{ pedido.id }} · S/ {{ money(pedido.total) }}</option>
+                <option [ngValue]="pedido.id">Pedido #{{ pedido.id }} · S/ {{ money(pedido.total) }}</option>
               }
             </select>
+            @if (mensajeErrorPedido(); as mensaje) {
+              <p id="error-pedido" role="alert" class="mt-1 text-[0.7rem] text-danger-700">
+                {{ mensaje }}
+              </p>
+            }
           </div>
 
           <div class="grid grid-cols-2 gap-3.5">
@@ -690,7 +697,7 @@
               <select
                 id="venta-tipo-cliente"
                 class="h-[38px] w-full rounded-[10px] border border-cream-400 bg-white px-3 text-[0.8rem] text-ink-800"
-                [value]="formTipoCliente()"
+                formControlName="tipoCliente"
                 (change)="onTipoCliente($event)"
               >
                 <option value="natural">Natural</option>
@@ -707,14 +714,18 @@
               <select
                 id="venta-cliente"
                 class="h-[38px] w-full rounded-[10px] border border-cream-400 bg-white px-3 text-[0.8rem] text-ink-800"
-                [value]="formClienteId() ?? ''"
-                (change)="onFormCliente($event)"
+                formControlName="cliente"
               >
-                <option value="">Selecciona un cliente</option>
+                <option [ngValue]="null">Selecciona un cliente</option>
                 @for (cliente of clientesDelFormulario(); track cliente.id) {
-                  <option [value]="cliente.id">{{ cliente.nombre }}</option>
+                  <option [ngValue]="cliente.id">{{ cliente.nombre }}</option>
                 }
               </select>
+              @if (mensajeErrorCliente(); as mensaje) {
+                <p id="error-cliente" role="alert" class="mt-1 text-[0.7rem] text-danger-700">
+                  {{ mensaje }}
+                </p>
+              }
             </div>
           </div>
 
@@ -729,8 +740,7 @@
               <select
                 id="venta-tipo-pago"
                 class="h-[38px] w-full rounded-[10px] border border-cream-400 bg-white px-3 text-[0.8rem] text-ink-800"
-                [value]="formTipoPago()"
-                (change)="onFormTipoPago($event)"
+                formControlName="tipoPago"
               >
                 @for (tipo of tiposPago; track tipo) {
                   <option [value]="tipo">{{ tipo }}</option>
@@ -750,9 +760,13 @@
                 min="0"
                 step="0.01"
                 class="h-[38px] w-full rounded-[10px] border border-cream-400 bg-white px-3 text-[0.8rem] text-ink-800"
-                [value]="formMontoRecibido() ?? ''"
-                (input)="onFormMonto($event)"
+                formControlName="montoRecibido"
               />
+              @if (mensajeErrorMonto(); as mensaje) {
+                <p id="error-monto" role="alert" class="mt-1 text-[0.7rem] text-danger-700">
+                  {{ mensaje }}
+                </p>
+              }
             </div>
           </div>
 
@@ -772,14 +786,14 @@
             Cancelar
           </button>
           <button
-            type="button"
-            class="h-[38px] rounded-[10px] bg-terra-600 px-4 text-[0.8rem] font-semibold text-white"
-            (click)="emitirComprobante()"
+            type="submit"
+            class="h-[38px] rounded-[10px] bg-terra-600 px-4 text-[0.8rem] font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+            [disabled]="formularioVenta.invalid || cargandoEmision()"
           >
             Emitir comprobante
           </button>
         </div>
-      </div>
+      </form>
     </div>
   }
 

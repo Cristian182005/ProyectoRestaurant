@@ -75,6 +75,51 @@ describe('CajaVentas', () => {
       .flush([COMPROBANTE]);
   };
 
+  const iniciarSesionCajero = () => {
+    sesion.guardar(
+      {
+        token: 'token',
+        email: 'cajero@elhornero.test',
+        rol: 'CAJERO',
+        expiraEn: '2999-01-01T00:00:00.000Z',
+        id: 3,
+        empleadoId: 2,
+      },
+      false
+    );
+  };
+
+  const textoError = (id: string): string =>
+    (fixture.nativeElement as HTMLElement).querySelector(`#${id}`)?.textContent?.trim() ?? '';
+
+  const formularioModal = (): HTMLFormElement | null =>
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLFormElement>('form[role="dialog"]');
+
+  const botonEmitir = (): HTMLButtonElement | null =>
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      'form[role="dialog"] button[type="submit"]',
+    );
+
+  const respuestaEmision = { ...COMPROBANTE, id: 2, numeroComprobante: 'B00002' };
+
+  const responderRecargaEmision = () => {
+    http
+      .expectOne((req) => req.url.endsWith('/comprobantes/resumen') && req.method === 'GET')
+      .flush(RESUMEN);
+    http
+      .expectOne((req) => req.url.endsWith('/comprobantes') && req.method === 'GET')
+      .flush([COMPROBANTE]);
+  };
+
+  const prepararVentaValida = () => {
+    iniciarSesionCajero();
+    fixture.detectChanges();
+    responderCargaInicial();
+    componente.abrirVenta();
+    componente.formularioVenta.controls.pedido.setValue(5);
+    componente.formularioVenta.controls.montoRecibido.setValue(118);
+  };
+
   beforeEach(() => {
     TestBed.configureTestingModule({
       imports: [CajaVentas],
@@ -105,26 +150,16 @@ describe('CajaVentas', () => {
   });
 
   it('emite un comprobante con un solo cliente y recarga el listado', () => {
-    sesion.guardar(
-      {
-        token: 'token',
-        email: 'cajero@elhornero.test',
-        rol: 'CAJERO',
-        expiraEn: '2999-01-01T00:00:00.000Z',
-        id: 3,
-        empleadoId: 2,
-      },
-      false
-    );
+    iniciarSesionCajero();
     fixture.detectChanges();
     responderCargaInicial();
 
     componente.abrirVenta();
-    expect(componente.formClienteId()).toBe(8);
+    expect(componente.formularioVenta.controls.cliente.value).toBe(8);
 
-    componente.formPedidoId.set(5);
-    componente.formTipoPago.set('YAPE');
-    componente.formMontoRecibido.set(200);
+    componente.formularioVenta.controls.pedido.setValue(5);
+    componente.formularioVenta.controls.tipoPago.setValue('YAPE');
+    componente.formularioVenta.controls.montoRecibido.setValue(200);
     componente.emitirComprobante();
 
     const peticion = http.expectOne(
@@ -158,11 +193,164 @@ describe('CajaVentas', () => {
 
     componente.abrirVenta();
     componente.emitirComprobante();
-    expect(componente.formError()).toBe('Selecciona un pedido entregado.');
+    expect(componente.mensajeErrorPedido()).toBe('Selecciona un pedido entregado.');
 
-    componente.formPedidoId.set(5);
-    componente.formClienteId.set(null);
+    componente.formularioVenta.controls.pedido.setValue(5);
+    componente.formularioVenta.controls.cliente.setValue(null);
     componente.emitirComprobante();
-    expect(componente.formError()).toBe('Selecciona un cliente.');
+    expect(componente.mensajeErrorCliente()).toBe('Selecciona un cliente.');
+  });
+
+  it('muestra debajo del campo el error cuando no hay pedido seleccionado', () => {
+    fixture.detectChanges();
+    responderCargaInicial();
+
+    componente.abrirVenta();
+    componente.emitirComprobante();
+    fixture.detectChanges();
+
+    expect(textoError('error-pedido')).toBe('Selecciona un pedido entregado.');
+    expect(componente.formularioVenta.invalid).toBeTrue();
+  });
+
+  it('muestra debajo del campo el error cuando no hay cliente seleccionado', () => {
+    fixture.detectChanges();
+    responderCargaInicial();
+
+    componente.abrirVenta();
+    componente.formularioVenta.controls.cliente.setValue(null);
+    componente.emitirComprobante();
+    fixture.detectChanges();
+
+    expect(textoError('error-cliente')).toBe('Selecciona un cliente.');
+    expect(componente.formularioVenta.invalid).toBeTrue();
+  });
+
+  it('rechaza el importe vacío', () => {
+    fixture.detectChanges();
+    responderCargaInicial();
+
+    componente.abrirVenta();
+    componente.formularioVenta.controls.montoRecibido.setValue(null);
+    componente.emitirComprobante();
+    fixture.detectChanges();
+
+    expect(textoError('error-monto')).toBe('Ingresa un monto recibido mayor a cero.');
+    expect(componente.formularioVenta.invalid).toBeTrue();
+  });
+
+  it('acepta un importe igual al total del pedido', () => {
+    prepararVentaValida();
+
+    expect(componente.formularioVenta.valid).toBeTrue();
+    componente.emitirComprobante();
+
+    const peticion = http.expectOne(
+      (req) => req.url.endsWith('/comprobantes') && req.method === 'POST'
+    );
+    expect(peticion.request.body).toEqual({
+      pedidoId: 5,
+      cajeroId: 2,
+      tipoPago: 'EFECTIVO',
+      montoRecibido: 118,
+      clienteNaturalId: 8,
+      clienteJuridicoId: null,
+    });
+    peticion.flush(respuestaEmision);
+    responderRecargaEmision();
+
+    expect(componente.modalVentaAbierto()).toBeFalse();
+  });
+
+  it('rechaza un importe inferior al total del pedido', () => {
+    fixture.detectChanges();
+    responderCargaInicial();
+
+    componente.abrirVenta();
+    componente.formularioVenta.controls.pedido.setValue(5);
+    componente.formularioVenta.controls.montoRecibido.setValue(100);
+    componente.emitirComprobante();
+    fixture.detectChanges();
+
+    expect(textoError('error-monto')).toBe(
+      'El monto recibido no puede ser menor al total del pedido.'
+    );
+    expect(componente.formularioVenta.invalid).toBeTrue();
+  });
+
+  it('rechaza importes cero o negativos', () => {
+    fixture.detectChanges();
+    responderCargaInicial();
+
+    componente.abrirVenta();
+    const monto = componente.formularioVenta.controls.montoRecibido;
+
+    monto.setValue(0);
+    componente.emitirComprobante();
+    fixture.detectChanges();
+    expect(textoError('error-monto')).toBe('Ingresa un monto recibido mayor a cero.');
+
+    monto.setValue(-5);
+    componente.emitirComprobante();
+    fixture.detectChanges();
+    expect(textoError('error-monto')).toBe('Ingresa un monto recibido mayor a cero.');
+  });
+
+  it('mantiene el modal y avisa cuando el backend rechaza la emisión', () => {
+    prepararVentaValida();
+
+    componente.emitirComprobante();
+    http
+      .expectOne((req) => req.url.endsWith('/comprobantes') && req.method === 'POST')
+      .flush('Error interno', { status: 500, statusText: 'Server Error' });
+
+    expect(componente.notificaciones.mensaje()).toBe('No se pudo emitir el comprobante.');
+    expect(componente.modalVentaAbierto()).toBeTrue();
+    expect(componente.cargandoEmision()).toBeFalse();
+  });
+
+  it('permite emitir el comprobante enviando el formulario con Enter', () => {
+    prepararVentaValida();
+    fixture.detectChanges();
+
+    const formulario = formularioModal();
+    expect(formulario).not.toBeNull();
+    formulario?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+
+    const peticion = http.expectOne(
+      (req) => req.url.endsWith('/comprobantes') && req.method === 'POST'
+    );
+    peticion.flush(respuestaEmision);
+    responderRecargaEmision();
+
+    expect(componente.modalVentaAbierto()).toBeFalse();
+  });
+
+  it('deshabilita el botón de emitir cuando el formulario es inválido o está procesando', () => {
+    iniciarSesionCajero();
+    fixture.detectChanges();
+    responderCargaInicial();
+
+    componente.abrirVenta();
+    fixture.detectChanges();
+    expect(botonEmitir()?.disabled).toBeTrue();
+
+    componente.formularioVenta.controls.pedido.setValue(5);
+    componente.formularioVenta.controls.montoRecibido.setValue(118);
+    fixture.detectChanges();
+    expect(botonEmitir()?.disabled).toBeFalse();
+
+    componente.emitirComprobante();
+    fixture.detectChanges();
+    expect(botonEmitir()?.disabled).toBeTrue();
+
+    const peticion = http.expectOne(
+      (req) => req.url.endsWith('/comprobantes') && req.method === 'POST'
+    );
+    peticion.flush(respuestaEmision);
+    responderRecargaEmision();
+    fixture.detectChanges();
+
+    expect(componente.modalVentaAbierto()).toBeFalse();
   });
 });
