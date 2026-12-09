@@ -2,6 +2,13 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { NgClass } from '@angular/common';
 import { Router } from '@angular/router';
 import { forkJoin } from 'rxjs';
+import {
+  FormControl,
+  FormGroup,
+  ReactiveFormsModule,
+  ValidatorFn,
+  Validators,
+} from '@angular/forms';
 import { SidebarComponent } from '../shared/sidebar/sidebar.component';
 import {
   InventarioService,
@@ -50,7 +57,7 @@ interface KpiItem {
 
 @Component({
   selector: 'app-inventario',
-  imports: [NgClass, SidebarComponent],
+  imports: [NgClass, SidebarComponent, ReactiveFormsModule],
   templateUrl: './inventario.html',
   styleUrl: './inventario.css',
 })
@@ -75,17 +82,66 @@ export class Inventario {
   readonly estadoFiltro = signal<EstadoFiltro>('todos');
 
   readonly modalAbierto = signal(false);
-  readonly formCodigo = signal('');
-  readonly formTipo = signal<TipoMovimiento>('salida');
-  readonly formProveedorId = signal<number | null>(null);
-  readonly formCantidad = signal<number | null>(null);
-  readonly formMotivo = signal('');
-  readonly formError = signal('');
   readonly cargando = signal(false);
+  readonly registrando = signal(false);
+  readonly formError = signal('');
 
   readonly insumos = signal<Insumo[]>([]);
   readonly movimientos = signal<Movimiento[]>([]);
   readonly proveedores = signal<ProveedorResponse[]>([]);
+
+  private readonly cantidadPositiva: ValidatorFn = (control) => {
+    const valor = control.value;
+    if (valor === null || valor === '') {
+      return null;
+    }
+    if (typeof valor !== 'number' || !Number.isFinite(valor) || valor <= 0) {
+      return { cantidadInvalida: true };
+    }
+    return null;
+  };
+
+  private readonly requeridoSiEntrada: ValidatorFn = (grupo) => {
+    const tipo = grupo.get('tipo')?.value as TipoMovimiento;
+    const proveedor = grupo.get('proveedor')?.value as number | null;
+    if (tipo !== 'entrada') {
+      return null;
+    }
+    return proveedor === null ? { proveedorRequerido: true } : null;
+  };
+
+  private readonly salidaNoSuperaStock: ValidatorFn = (grupo) => {
+    const tipo = grupo.get('tipo')?.value as TipoMovimiento;
+    if (tipo !== 'salida') {
+      return null;
+    }
+    const codigo = grupo.get('insumo')?.value as string;
+    const cantidad = grupo.get('cantidad')?.value as number | null;
+    if (!codigo || cantidad === null || !Number.isFinite(cantidad)) {
+      return null;
+    }
+    const insumo = this.insumos().find((item) => item.codigo === codigo);
+    if (!insumo) {
+      return null;
+    }
+    return cantidad > insumo.existencia ? { stockInsuficiente: true } : null;
+  };
+
+  readonly formularioMovimiento = new FormGroup(
+    {
+      insumo: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
+      tipo: new FormControl<TipoMovimiento>('salida', {
+        nonNullable: true,
+        validators: [Validators.required],
+      }),
+      proveedor: new FormControl<number | null>(null),
+      cantidad: new FormControl<number | null>(null, {
+        validators: [Validators.required, this.cantidadPositiva],
+      }),
+      motivo: new FormControl('', { nonNullable: true }),
+    },
+    { validators: [this.requeridoSiEntrada, this.salidaNoSuperaStock] }
+  );
 
   readonly estadoOptions: { value: EstadoFiltro; label: string }[] = [
     { value: 'todos', label: 'Todos' },
@@ -226,12 +282,14 @@ export class Inventario {
   }
 
   abrirModal(codigo?: string): void {
-    this.formCodigo.set(codigo ?? this.insumos()[0]?.codigo ?? '');
-    this.formTipo.set('salida');
-    this.formProveedorId.set(this.proveedores()[0]?.id ?? null);
-    this.formCantidad.set(null);
-    this.formMotivo.set('');
     this.formError.set('');
+    this.formularioMovimiento.reset({
+      insumo: codigo ?? this.insumos()[0]?.codigo ?? '',
+      tipo: 'salida',
+      proveedor: this.proveedores()[0]?.id ?? null,
+      cantidad: null,
+      motivo: '',
+    });
     this.modalAbierto.set(true);
   }
 
@@ -240,92 +298,104 @@ export class Inventario {
     this.formError.set('');
   }
 
-  onFormCodigo(event: Event): void {
-    this.formCodigo.set((event.target as HTMLSelectElement).value);
-  }
-
-  onFormTipo(event: Event): void {
-    this.formTipo.set((event.target as HTMLSelectElement).value as TipoMovimiento);
-  }
-
-  onFormProveedor(event: Event): void {
-    this.formProveedorId.set(Number((event.target as HTMLSelectElement).value));
-  }
-
-  onFormCantidad(event: Event): void {
-    const raw = (event.target as HTMLInputElement).value;
-    const value = Number(raw);
-    this.formCantidad.set(raw === '' || Number.isNaN(value) ? null : value);
-  }
-
-  onFormMotivo(event: Event): void {
-    this.formMotivo.set((event.target as HTMLInputElement).value);
-  }
-
   registrarMovimiento(): void {
-    const insumo = this.insumos().find((item) => item.codigo === this.formCodigo());
-    const cantidad = this.formCantidad();
-    const empleadoId = this.sesion.empleadoId();
-
-    if (!insumo) {
-      this.formError.set('Selecciona un insumo válido.');
+    if (this.registrando()) {
       return;
     }
-    if (cantidad === null || !Number.isFinite(cantidad) || cantidad <= 0) {
-      this.formError.set('Ingresa una cantidad mayor a cero.');
+    this.formularioMovimiento.markAllAsTouched();
+    if (this.formularioMovimiento.invalid) {
+      this.formError.set('');
+      return;
+    }
+
+    const valores = this.formularioMovimiento.getRawValue();
+    const insumo = this.insumos().find((item) => item.codigo === valores.insumo);
+    const empleadoId = this.sesion.empleadoId();
+
+    if (!insumo || valores.cantidad === null) {
       return;
     }
     if (empleadoId === null) {
       this.formError.set('La sesión no tiene un empleado asociado.');
       return;
     }
-    if (this.formTipo() === 'salida' && cantidad > insumo.existencia) {
-      this.formError.set(`Solo hay ${this.cantidadTexto(insumo.existencia)} ${insumo.unidad} disponibles.`);
-      return;
-    }
 
-    const motivo = this.formMotivo().trim() || (this.formTipo() === 'salida' ? 'Merma' : 'Compra');
+    const motivo = valores.motivo.trim() || (valores.tipo === 'salida' ? 'Merma' : 'Compra');
     this.formError.set('');
+    this.registrando.set(true);
 
-    if (this.formTipo() === 'salida') {
+    if (valores.tipo === 'salida') {
       this.inventarioService
         .registrarMerma({
           insumoId: insumo.id,
-          cantidad,
+          cantidad: valores.cantidad,
           motivo,
-          observacion: this.formMotivo().trim(),
+          observacion: valores.motivo.trim(),
           empleadoId,
         })
         .subscribe({
           next: () => {
+            this.registrando.set(false);
             this.cerrarModal();
             this.notificaciones.exito(`Salida registrada: ${insumo.nombre}.`);
             this.cargarDatos();
           },
-          error: () => this.notificaciones.error('No se pudo registrar la salida.'),
+          error: () => this.registrando.set(false),
         });
       return;
     }
 
-    const proveedorId = this.formProveedorId();
-    if (!proveedorId) {
-      this.formError.set('Selecciona un proveedor.');
+    const proveedorId = valores.proveedor;
+    if (proveedorId === null) {
       return;
     }
     this.inventarioService
       .registrarIngreso({
         proveedorId,
         empleadoId,
-        detalles: [{ insumoId: insumo.id, cantidad }],
+        detalles: [{ insumoId: insumo.id, cantidad: valores.cantidad }],
       })
       .subscribe({
         next: () => {
+          this.registrando.set(false);
           this.cerrarModal();
           this.notificaciones.exito(`Entrada registrada: ${insumo.nombre}.`);
           this.cargarDatos();
         },
-        error: () => this.notificaciones.error('No se pudo registrar la entrada.'),
+        error: () => this.registrando.set(false),
       });
+  }
+
+  mensajeErrorInsumo(): string | null {
+    const control = this.formularioMovimiento.controls.insumo;
+    return control.touched && control.hasError('required')
+      ? 'Selecciona un insumo válido.'
+      : null;
+  }
+
+  mensajeErrorProveedor(): string | null {
+    return this.formularioMovimiento.hasError('proveedorRequerido')
+      ? 'Selecciona un proveedor.'
+      : null;
+  }
+
+  mensajeErrorCantidad(): string | null {
+    if (this.formularioMovimiento.hasError('stockInsuficiente')) {
+      const codigo = this.formularioMovimiento.controls.insumo.value;
+      const insumo = this.insumos().find((item) => item.codigo === codigo);
+      if (insumo) {
+        return `Solo hay ${this.cantidadTexto(insumo.existencia)} ${insumo.unidad} disponibles.`;
+      }
+      return null;
+    }
+    const control = this.formularioMovimiento.controls.cantidad;
+    if (!control.touched) {
+      return null;
+    }
+    if (control.hasError('required') || control.hasError('cantidadInvalida')) {
+      return 'Ingresa una cantidad mayor a cero.';
+    }
+    return null;
   }
 
   crearOrdenCompra(): void {
