@@ -11,6 +11,9 @@ export interface Plato {
   activo: boolean;
   categoria: string;
   precio: number;
+  codigo?: string | null;
+  porciones?: number | null;
+  minutosPreparacion?: number | null;
 }
 
 export interface Mesa {
@@ -18,6 +21,20 @@ export interface Mesa {
   numero: number;
   estado: string;
   capacidad: number;
+  zona?: string | null;
+}
+
+export interface InsumoReceta {
+  id: number;
+  nombre: string;
+  unidadMedida?: string | null;
+  costoUnitario?: number | null;
+}
+
+export interface IngredientePlato {
+  id: number;
+  cantidadRequerida?: number | null;
+  insumo?: InsumoReceta | null;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -28,6 +45,14 @@ export class CatalogoService {
   listarPlatosActivos(): Observable<Plato[]> {
     const params = new HttpParams().set('activo', 'true');
     return this.http.get<Plato[]>(`${this.base}/platos`, { params });
+  }
+
+  listarPlatos(): Observable<Plato[]> {
+    return this.http.get<Plato[]>(`${this.base}/platos`);
+  }
+
+  listarIngredientes(platoId: number): Observable<IngredientePlato[]> {
+    return this.http.get<IngredientePlato[]>(`${this.base}/ingredientes/plato/${platoId}`);
   }
 
   listarMesas(): Observable<Mesa[]> {

@@ -31,7 +31,7 @@
         </button>
         <div class="topbar-titles">
           <h1>Gestión de salón</h1>
-          <p>Mapa en vivo · 24 mesas · 18 ocupadas</p>
+          <p>{{ subtitulo() }}</p>
         </div>
       </div>
 
@@ -125,7 +125,7 @@
       </section>
 
       <section class="metrics" aria-label="Métricas rápidas">
-        @for (metric of metrics; track metric.label) {
+        @for (metric of metrics(); track metric.label) {
           <article class="metric">
             <span class="metric-icon" aria-hidden="true">
               <svg
@@ -156,6 +156,9 @@
         </header>
 
         <div class="tables-grid">
+          @if (tables().length === 0) {
+            <p class="map-empty">Sin mesas registradas. Se cargará el mapa en un momento.</p>
+          }
           @for (table of filteredTables(); track table.id) {
             <article
               class="table-card"

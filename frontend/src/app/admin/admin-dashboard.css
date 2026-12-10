@@ -195,7 +195,7 @@
 /* ---------- Fila 1: KPI ---------- */
 .kpi-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 16px;
 }
 
@@ -280,6 +280,17 @@
   grid-template-columns: minmax(0, 68fr) minmax(0, 32fr);
   gap: 16px;
   align-items: stretch;
+}
+
+.lists-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.empty-state {
+  margin: 20px 0;
+  font-size: 0.8rem;
+  color: #9a8b7c;
+  text-align: center;
 }
 
 .bars {

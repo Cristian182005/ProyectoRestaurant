@@ -33,6 +33,9 @@ public class Insumo {
 	@Column(length = 255)
 	private String imagen;
 
+	@Column(name = "costo_unitario")
+	private Double costoUnitario;
+
 	public Integer getId() {
 		return id;
 	}
@@ -87,6 +90,14 @@ public class Insumo {
 
 	public void setImagen(String imagen) {
 		this.imagen = imagen;
+	}
+
+	public Double getCostoUnitario() {
+		return costoUnitario;
+	}
+
+	public void setCostoUnitario(Double costoUnitario) {
+		this.costoUnitario = costoUnitario;
 	}
 
 }

@@ -158,6 +158,10 @@ public class InsumoService {
 		if (request.stockMinimo() != null && request.stockMinimo() < 0) {
 			throw new DatoInvalidoException("El stock mínimo no puede ser negativo");
 		}
+		if (request.costoUnitario() != null
+				&& (request.costoUnitario() < 0 || !Double.isFinite(request.costoUnitario()))) {
+			throw new DatoInvalidoException("El costo unitario no puede ser negativo");
+		}
 	}
 
 	private void aplicarDatos(Insumo insumo, InsumoRequest request) {
@@ -166,6 +170,7 @@ public class InsumoService {
 		insumo.setUnidadMedida(request.unidadMedida().trim());
 		insumo.setImagen(request.imagen());
 		insumo.setStockMinimo(request.stockMinimo() == null ? 0.0 : request.stockMinimo());
+		insumo.setCostoUnitario(request.costoUnitario() == null ? 0.0 : request.costoUnitario());
 	}
 
 	private Insumo buscarInsumo(Integer id) {

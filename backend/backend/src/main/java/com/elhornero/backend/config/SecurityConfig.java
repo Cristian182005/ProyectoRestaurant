@@ -58,7 +58,11 @@ public class SecurityConfig {
 								"/v3/api-docs/**").permitAll()
 						// Gestion de usuarios y roles: solo administrador
 						.requestMatchers("/api/usuarios/**").hasRole("ADMINISTRADOR")
-						// Inventario y recetas: solo administrador
+						// Lectura de recetas (ingredientes del plato): administrador o mozo
+						// (la vista de productos y recetas es de ambos); escritura: solo admin
+						.requestMatchers(HttpMethod.GET, "/api/ingredientes/**")
+						.hasAnyRole("ADMINISTRADOR", "MOZO")
+						// Inventario, mermas y escritura de recetas: solo administrador
 						.requestMatchers("/api/insumos/**", "/api/ingresos/**",
 								"/api/mermas/**", "/api/ingredientes/**")
 						.hasRole("ADMINISTRADOR")
