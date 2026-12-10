@@ -2,6 +2,7 @@ package com.elhornero.backend.controller;
 
 import com.elhornero.backend.dto.ComprobanteRequest;
 import com.elhornero.backend.dto.ComprobanteResponse;
+import com.elhornero.backend.dto.ReporteVentasResponse;
 import com.elhornero.backend.dto.VentasResumenResponse;
 import com.elhornero.backend.service.ComprobanteService;
 import java.time.LocalDate;
@@ -42,6 +43,12 @@ public class ComprobanteController {
 	public ResponseEntity<VentasResumenResponse> resumen(@RequestParam LocalDate desde,
 			@RequestParam LocalDate hasta) {
 		return ResponseEntity.ok(comprobanteService.resumen(desde, hasta));
+	}
+
+	@GetMapping("/reporte")
+	public ResponseEntity<ReporteVentasResponse> reporte(@RequestParam LocalDate desde,
+			@RequestParam LocalDate hasta) {
+		return ResponseEntity.ok(comprobanteService.reporte(desde, hasta));
 	}
 
 	@GetMapping("/pedido/{pedidoId:\\d+}")

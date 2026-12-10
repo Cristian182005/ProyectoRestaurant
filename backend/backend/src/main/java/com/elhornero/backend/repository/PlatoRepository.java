@@ -12,6 +12,8 @@ public interface PlatoRepository extends JpaRepository<Plato, Integer> {
 
 	Optional<Plato> findByNombreIgnoreCase(String nombre);
 
+	Optional<Plato> findByCodigoIgnoreCase(String codigo);
+
 	List<Plato> findByCategoriaIgnoreCase(String categoria);
 
 	List<Plato> findByActivoTrue();

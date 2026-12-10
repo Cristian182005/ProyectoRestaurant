@@ -1,6 +1,7 @@
 package com.elhornero.backend.service;
 
 import com.elhornero.backend.dto.ComprobanteRequest;
+import com.elhornero.backend.dto.ReporteVentasResponse;
 import com.elhornero.backend.dto.VentasResumenResponse;
 import com.elhornero.backend.entity.Boleta;
 import com.elhornero.backend.entity.ClienteJuridico;
@@ -11,6 +12,8 @@ import com.elhornero.backend.entity.Empleado;
 import com.elhornero.backend.entity.EstadoPedido;
 import com.elhornero.backend.entity.Factura;
 import com.elhornero.backend.entity.Pedido;
+import com.elhornero.backend.entity.Plato;
+import com.elhornero.backend.entity.TipoPago;
 import com.elhornero.backend.exception.DatoInvalidoException;
 import com.elhornero.backend.exception.OperacionNoPermitidaException;
 import com.elhornero.backend.exception.RecursoNoEncontradoException;
@@ -20,12 +23,20 @@ import com.elhornero.backend.repository.ClienteNaturalRepository;
 import com.elhornero.backend.repository.ComprobanteRepository;
 import com.elhornero.backend.repository.EmpleadoRepository;
 import com.elhornero.backend.repository.FacturaRepository;
+import com.elhornero.backend.repository.IngredientePlatoRepository;
 import com.elhornero.backend.repository.PedidoRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -41,12 +52,14 @@ public class ComprobanteService {
 	private final ClienteJuridicoRepository clienteJuridicoRepository;
 	private final BoletaRepository boletaRepository;
 	private final FacturaRepository facturaRepository;
+	private final IngredientePlatoRepository ingredientePlatoRepository;
 
 	public ComprobanteService(ComprobanteRepository comprobanteRepository,
 			PedidoRepository pedidoRepository, EmpleadoRepository empleadoRepository,
 			ClienteNaturalRepository clienteNaturalRepository,
 			ClienteJuridicoRepository clienteJuridicoRepository, BoletaRepository boletaRepository,
-			FacturaRepository facturaRepository) {
+			FacturaRepository facturaRepository,
+			IngredientePlatoRepository ingredientePlatoRepository) {
 		this.comprobanteRepository = comprobanteRepository;
 		this.pedidoRepository = pedidoRepository;
 		this.empleadoRepository = empleadoRepository;
@@ -54,6 +67,7 @@ public class ComprobanteService {
 		this.clienteJuridicoRepository = clienteJuridicoRepository;
 		this.boletaRepository = boletaRepository;
 		this.facturaRepository = facturaRepository;
+		this.ingredientePlatoRepository = ingredientePlatoRepository;
 	}
 
 	@Transactional(readOnly = true)
@@ -166,6 +180,118 @@ public class ComprobanteService {
 		double promedio = comprobantes.isEmpty() ? 0.0 : redondear(totalVentas / comprobantes.size());
 		return new VentasResumenResponse(desde, hasta, comprobantes.size(), redondear(totalVentas),
 				redondear(igvTotal), promedio);
+	}
+
+	/**
+	 * Reporte de ventas por rango de fechas: totales, ventas por hora, métodos de
+	 * pago, boletas/facturas y platos más vendidos con su costo de receta.
+	 */
+	@Transactional(readOnly = true)
+	public ReporteVentasResponse reporte(LocalDate desde, LocalDate hasta) {
+		validarRangoFechas(desde, hasta);
+		List<Comprobante> comprobantes = comprobanteRepository.listarEntreFechas(desde, hasta);
+
+		double ventasNetas = 0.0;
+		Map<Integer, Double> porHora = new TreeMap<>();
+		Map<TipoPago, double[]> porPago = new EnumMap<>(TipoPago.class);
+		Set<Integer> pedidoIds = new LinkedHashSet<>();
+
+		for (Comprobante comprobante : comprobantes) {
+			double total = comprobante.getPrecioTotal() == null ? 0.0 : comprobante.getPrecioTotal();
+			ventasNetas += total;
+			int hora = comprobante.getHoraEmision() == null ? 0
+					: comprobante.getHoraEmision().getHour();
+			porHora.merge(hora, total, Double::sum);
+			TipoPago tipoPago = comprobante.getTipoPago();
+			if (tipoPago != null) {
+				double[] acumulado = porPago.computeIfAbsent(tipoPago, clave -> new double[2]);
+				acumulado[0] += total;
+				acumulado[1] += 1;
+			}
+			if (comprobante.getPedido() != null) {
+				pedidoIds.add(comprobante.getPedido().getId());
+			}
+		}
+
+		// platos vendidos segun los pedidos con comprobante en el rango
+		Map<Integer, PlatoVendidoAcumulado> vendidos = new LinkedHashMap<>();
+		if (!pedidoIds.isEmpty()) {
+			for (Pedido pedido : pedidoRepository.buscarConDetalles(pedidoIds)) {
+				for (DetallePedido detalle : pedido.getDetalles()) {
+					Plato plato = detalle.getPlato();
+					PlatoVendidoAcumulado acumulado = vendidos.computeIfAbsent(plato.getId(),
+							clave -> new PlatoVendidoAcumulado(plato.getNombre()));
+					acumulado.unidades += detalle.getCantidad() == null ? 0 : detalle.getCantidad();
+					acumulado.venta += detalle.getSubtotal();
+				}
+			}
+		}
+
+		// costo de receta por plato vendido (cantidad x costo unitario de insumos)
+		double costoInsumos = 0.0;
+		List<ReporteVentasResponse.PlatoVendidoResponse> topPlatos = new ArrayList<>();
+		for (Map.Entry<Integer, PlatoVendidoAcumulado> entrada : vendidos.entrySet()) {
+			PlatoVendidoAcumulado acumulado = entrada.getValue();
+			double costo = acumulado.unidades * costoRecetaPlato(entrada.getKey());
+			costoInsumos += costo;
+			double margen = acumulado.venta > 0
+					? redondear(((acumulado.venta - costo) / acumulado.venta) * 100)
+					: 0.0;
+			topPlatos.add(new ReporteVentasResponse.PlatoVendidoResponse(entrada.getKey(),
+					acumulado.nombre, acumulado.unidades, redondear(acumulado.venta),
+					redondear(costo), margen));
+		}
+		topPlatos.sort((a, b) -> Double.compare(b.venta(), a.venta()));
+		if (topPlatos.size() > 10) {
+			topPlatos = new ArrayList<>(topPlatos.subList(0, 10));
+		}
+
+		ventasNetas = redondear(ventasNetas);
+		costoInsumos = redondear(costoInsumos);
+		double utilidadBruta = redondear(ventasNetas - costoInsumos);
+		double ticketPromedio = comprobantes.isEmpty() ? 0.0
+				: redondear(ventasNetas / comprobantes.size());
+
+		List<ReporteVentasResponse.VentaHoraResponse> ventasPorHora = porHora.entrySet().stream()
+				.map(entrada -> new ReporteVentasResponse.VentaHoraResponse(entrada.getKey(),
+						redondear(entrada.getValue())))
+				.toList();
+
+		List<ReporteVentasResponse.VentaMetodoResponse> porTipoPago = porPago.entrySet().stream()
+				.map(entrada -> new ReporteVentasResponse.VentaMetodoResponse(entrada.getKey(),
+						redondear(entrada.getValue()[0]), (int) entrada.getValue()[1]))
+				.sorted((a, b) -> Double.compare(b.total(), a.total()))
+				.toList();
+
+		long boletas = boletaRepository.contarEntreFechas(desde, hasta);
+		long facturas = facturaRepository.contarEntreFechas(desde, hasta);
+
+		return new ReporteVentasResponse(desde, hasta, ventasNetas, comprobantes.size(),
+				ticketPromedio, costoInsumos, utilidadBruta, boletas, facturas, ventasPorHora,
+				porTipoPago, topPlatos);
+	}
+
+	private double costoRecetaPlato(Integer platoId) {
+		double costo = 0.0;
+		for (var ingrediente : ingredientePlatoRepository.findByPlatoId(platoId)) {
+			double cantidad = ingrediente.getCantidadRequerida() == null ? 0.0
+					: ingrediente.getCantidadRequerida();
+			double costoUnitario = ingrediente.getInsumo() == null
+					|| ingrediente.getInsumo().getCostoUnitario() == null ? 0.0
+							: ingrediente.getInsumo().getCostoUnitario();
+			costo += cantidad * costoUnitario;
+		}
+		return costo;
+	}
+
+	private static final class PlatoVendidoAcumulado {
+		private final String nombre;
+		private int unidades;
+		private double venta;
+
+		private PlatoVendidoAcumulado(String nombre) {
+			this.nombre = nombre;
+		}
 	}
 
 	private double calcularTotalPedido(Pedido pedido) {

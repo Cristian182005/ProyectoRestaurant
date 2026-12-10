@@ -374,6 +374,14 @@
   gap: 13px;
 }
 
+.map-empty {
+  grid-column: 1 / -1;
+  margin: 24px 0;
+  font-size: 0.8rem;
+  color: #9a8b7c;
+  text-align: center;
+}
+
 .table-card {
   display: flex;
   flex-direction: column;

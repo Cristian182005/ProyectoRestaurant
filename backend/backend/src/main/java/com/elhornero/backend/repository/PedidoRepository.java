@@ -30,6 +30,9 @@ public interface PedidoRepository extends JpaRepository<Pedido, Integer> {
 	List<Pedido> listarEntreFechasConDetalles(@Param("desde") LocalDateTime desde,
 			@Param("hasta") LocalDateTime hasta);
 
+	@Query("select p from Pedido p left join fetch p.detalles where p.id in :ids")
+	List<Pedido> buscarConDetalles(@Param("ids") Collection<Integer> ids);
+
 	boolean existsByMesaIdAndEstadoIn(Integer mesaId, Collection<EstadoPedido> estados);
 
 	boolean existsByMesaId(Integer mesaId);

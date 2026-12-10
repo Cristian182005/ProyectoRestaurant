@@ -9,6 +9,7 @@ import {
   ValidatorFn,
   Validators,
 } from '@angular/forms';
+import { ReporteVentas, ReporteService } from '../core/reporte.service';
 import { SesionService } from '../core/sesion.service';
 import { SidebarComponent } from '../shared/sidebar/sidebar.component';
 
@@ -25,20 +26,9 @@ interface MetodoPago {
   color: string;
 }
 
-interface PlatoVendido {
-  id: string;
-  nombre: string;
-  unidades: number;
-  venta: number;
-  costo: number;
-  margen: number;
-}
-
 interface FiltrosAplicados {
   desde: string;
   hasta: string;
-  sucursal: string;
-  turno: string;
 }
 
 interface KpiItem {
@@ -55,10 +45,16 @@ interface KpiItem {
 export class Reportes {
   private readonly router = inject(Router);
   private readonly sesion = inject(SesionService);
+  private readonly reporteService = inject(ReporteService);
 
   readonly sidebarOpen = signal(false);
   readonly activeSection = signal('Reportes');
-  readonly dateLabel = 'Jue, 01 oct 2026';
+  readonly dateLabel = new Intl.DateTimeFormat('es-PE', {
+    weekday: 'short',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  }).format(new Date());
 
   // Filtros pendientes (se aplican con el botón "Aplicar")
   private readonly rangoValido: ValidatorFn = (
@@ -74,16 +70,14 @@ export class Reportes {
 
   readonly formularioFiltros = new FormGroup(
     {
-      desde: new FormControl('2026-10-01', {
+      desde: new FormControl(this.rangoIso(-6), {
         nonNullable: true,
         validators: [Validators.required],
       }),
-      hasta: new FormControl('2026-10-01', {
+      hasta: new FormControl(this.rangoIso(0), {
         nonNullable: true,
         validators: [Validators.required],
       }),
-      sucursal: new FormControl('Chorrillos - Principal', { nonNullable: true }),
-      turno: new FormControl('Todos los turnos', { nonNullable: true }),
     },
     { validators: [this.rangoValido] }
   );
@@ -92,105 +86,16 @@ export class Reportes {
 
   // Filtros que gobiernan los datos mostrados
   readonly aplicado = signal<FiltrosAplicados>({
-    desde: '2026-10-01',
-    hasta: '2026-10-01',
-    sucursal: 'Chorrillos - Principal',
-    turno: 'Todos los turnos',
+    desde: this.rangoIso(-6),
+    hasta: this.rangoIso(0),
   });
+
+  readonly datos = signal<ReporteVentas | null>(null);
+  readonly cargando = signal(false);
 
   readonly aviso = signal('');
   private avisoTimer: ReturnType<typeof setTimeout> | null = null;
 
-  readonly sucursales = [
-    'Chorrillos - Principal',
-    'Surco - Miraflores',
-    'San Isidro - Centro',
-  ];
-
-  readonly turnos = ['Todos los turnos', 'Mañana', 'Tarde', 'Noche'];
-
-  private readonly factorSucursal: Record<string, number> = {
-    'Chorrillos - Principal': 1,
-    'Surco - Miraflores': 0.72,
-    'San Isidro - Centro': 1.18,
-  };
-
-  private readonly ticketRef: Record<string, number> = {
-    'Chorrillos - Principal': 128.2,
-    'Surco - Miraflores': 112.5,
-    'San Isidro - Centro': 154,
-  };
-
-  /** Rango de índices [inicio, fin] del turno sobre la serie de 12h a 23h. */
-  private readonly rangoTurno: Record<string, [number, number]> = {
-    'Todos los turnos': [0, 11],
-    Mañana: [0, 3],
-    Tarde: [4, 7],
-    Noche: [8, 11],
-  };
-
-  private readonly mezclaTurno: Record<string, [number, number, number]> = {
-    'Todos los turnos': [0.473456, 0.281148, 0.245396],
-    Mañana: [0.41, 0.35, 0.24],
-    Tarde: [0.465, 0.29, 0.245],
-    Noche: [0.51, 0.24, 0.25],
-  };
-
-  /** Serie base de ventas por hora para un día completo en la sucursal principal. */
-  private readonly horasBase: HoraVenta[] = [
-    { label: '12h', hora: '12:00', valor: 620 },
-    { label: '13h', hora: '13:00', valor: 980 },
-    { label: '14h', hora: '14:00', valor: 1150 },
-    { label: '15h', hora: '15:00', valor: 890 },
-    { label: '16h', hora: '16:00', valor: 1320 },
-    { label: '17h', hora: '17:00', valor: 1540 },
-    { label: '18h', hora: '18:00', valor: 1980 },
-    { label: '19h', hora: '19:00', valor: 2450 },
-    { label: '20h', hora: '20:00', valor: 3620 },
-    { label: '21h', hora: '21:00', valor: 2180 },
-    { label: '22h', hora: '22:00', valor: 1290 },
-    { label: '23h', hora: '23:00', valor: 440 },
-  ];
-
-  /** Ventas del día completo por plato (unidades) con su costo unitario de receta. */
-  private readonly basePlatos: {
-    id: string;
-    nombre: string;
-    unidades: number;
-    precio: number;
-    costoUnitario: number;
-  }[] = [
-    { id: 'PAR-001', nombre: 'Bife Ancho', unidades: 32, precio: 99, costoUnitario: 34.8 },
-    {
-      id: 'PAR-002',
-      nombre: 'Parrillada El Hornero',
-      unidades: 21,
-      precio: 149,
-      costoUnitario: 58.4,
-    },
-    { id: 'ENT-001', nombre: 'Anticuchos', unidades: 28, precio: 59, costoUnitario: 18.6 },
-    { id: 'PAR-003', nombre: 'Lomo fino', unidades: 14, precio: 119, costoUnitario: 47.1 },
-    {
-      id: 'ENT-002',
-      nombre: 'Chorizo artesanal',
-      unidades: 26,
-      precio: 32,
-      costoUnitario: 11.2,
-    },
-    { id: 'PAR-005', nombre: 'Costillar de cerdo', unidades: 9, precio: 89, costoUnitario: 31.72 },
-    { id: 'PAR-006', nombre: 'Pollo a las brasas', unidades: 10, precio: 79, costoUnitario: 22.67 },
-    { id: 'ENT-003', nombre: 'Provoleta a la brasa', unidades: 18, precio: 42, costoUnitario: 14.7 },
-    {
-      id: 'GRU-001',
-      nombre: 'Papa amarilla frita',
-      unidades: 50,
-      precio: 12,
-      costoUnitario: 4.59,
-    },
-  ];
-
-  private readonly factorCosto = 0.380281; // 7,020 / 18,460
-  private readonly factorDescuento = 0.026116; // 482 / 18,460
   private readonly meses = [
     'ene',
     'feb',
@@ -206,25 +111,53 @@ export class Reportes {
     'dic',
   ];
 
-  readonly factorTotal = computed(() => {
-    const filtros = this.aplicado();
-    const dias = this.diasRango(filtros.desde, filtros.hasta);
-    return (this.factorSucursal[filtros.sucursal] ?? 1) * dias;
-  });
+  constructor() {
+    this.cargar();
+  }
 
+  cargar(): void {
+    const { desde, hasta } = this.aplicado();
+    this.cargando.set(true);
+    this.reporteService.reporte(desde, hasta).subscribe({
+      next: (dato) => {
+        this.datos.set(dato);
+        this.cargando.set(false);
+      },
+      error: () => {
+        this.cargando.set(false);
+        this.mostrarAviso('No se pudo cargar el reporte. Intenta de nuevo.');
+      },
+    });
+  }
+
+  /** Ventas por hora de la ventana del restaurante (12h a 23h). */
   readonly horas = computed<HoraVenta[]>(() => {
-    const filtros = this.aplicado();
-    const [inicio, fin] = this.rangoTurno[filtros.turno] ?? [0, 11];
-    const factor = this.factorTotal();
-
-    return this.horasBase
-      .slice(inicio, fin + 1)
-      .map((hora) => ({ ...hora, valor: Math.round(hora.valor * factor) }));
+    const porHora = new Map(
+      (this.datos()?.ventasPorHora ?? []).map((venta) => [venta.hora, venta.total])
+    );
+    return Array.from({ length: 12 }, (_, indice) => {
+      const hora = 12 + indice;
+      return {
+        label: `${hora}h`,
+        hora: `${String(hora).padStart(2, '0')}:00`,
+        valor: Math.round(porHora.get(hora) ?? 0),
+      };
+    });
   });
 
-  readonly ventasNetas = computed(() =>
-    this.horas().reduce((total, hora) => total + hora.valor, 0)
-  );
+  readonly ventasNetas = computed(() => this.datos()?.ventasNetas ?? 0);
+
+  readonly comprobantes = computed(() => this.datos()?.comprobantes ?? 0);
+
+  readonly boletas = computed(() => this.datos()?.boletas ?? 0);
+
+  readonly facturas = computed(() => this.datos()?.facturas ?? 0);
+
+  readonly costoInsumos = computed(() => this.datos()?.costoInsumos ?? 0);
+
+  readonly utilidadBruta = computed(() => this.datos()?.utilidadBruta ?? 0);
+
+  readonly ticketPromedio = computed(() => this.datos()?.ticketPromedio ?? 0);
 
   readonly pico = computed(() => {
     const horas = this.horas();
@@ -234,14 +167,9 @@ export class Reportes {
     );
   });
 
-  readonly comprobantes = computed(() => {
-    const ref = this.ticketRef[this.aplicado().sucursal] ?? 128.2;
-    return Math.max(1, Math.round(this.ventasNetas() / ref));
-  });
-
-  readonly costoInsumos = computed(() => Math.round(this.ventasNetas() * this.factorCosto));
-
-  readonly utilidadBruta = computed(() => this.ventasNetas() - this.costoInsumos());
+  readonly maxHora = computed(() =>
+    this.horas().reduce((max, hora) => Math.max(max, hora.valor), 0)
+  );
 
   readonly margenPct = computed(() =>
     this.ventasNetas() > 0
@@ -255,62 +183,36 @@ export class Reportes {
       : 0
   );
 
-  readonly descuentos = computed(() => Math.round(this.ventasNetas() * this.factorDescuento));
-
-  readonly ticketPromedio = computed(
-    () => Math.round((this.ventasNetas() / this.comprobantes()) * 10) / 10
-  );
-
-  readonly maxHora = computed(() =>
-    this.horas().reduce((max, hora) => Math.max(max, hora.valor), 0)
-  );
-
   readonly metodos = computed<MetodoPago[]>(() => {
     const ventas = this.ventasNetas();
-    const [tarjeta, efectivo, yape] =
-      this.mezclaTurno[this.aplicado().turno] ?? this.mezclaTurno['Todos los turnos'];
+    const colores = [
+      'bg-[#2b211a]',
+      'bg-ink-500',
+      'bg-[#e0a13c]',
+      'bg-terra-600',
+      'bg-ok-600',
+    ];
 
-    const colores = ['bg-[#2b211a]', 'bg-ink-500', 'bg-[#e0a13c]'];
-    const montos = [tarjeta, efectivo, yape].map((fraccion) => Math.round(ventas * fraccion));
-    const nombres = ['Tarjeta', 'Efectivo', 'Yape / Plin'];
-
-    return nombres.map((nombre, index) => ({
-      nombre,
-      monto: montos[index],
-      pct: ventas > 0 ? Math.round((montos[index] / ventas) * 1000) / 10 : 0,
-      color: colores[index],
-    }));
+    return (this.datos()?.porTipoPago ?? [])
+      .filter((metodo) => metodo.total > 0)
+      .map((metodo, indice) => ({
+        nombre: this.etiquetaPago(metodo.tipoPago),
+        monto: metodo.total,
+        pct: ventas > 0 ? Math.round((metodo.total / ventas) * 1000) / 10 : 0,
+        color: colores[indice % colores.length],
+      }));
   });
 
-  readonly facturas = computed(() => Math.max(1, Math.round(this.comprobantes() * 0.083333)));
-
-  readonly boletas = computed(() => this.comprobantes() - this.facturas());
-
-  readonly topPlatos = computed<PlatoVendido[]>(() => {
-    const factor = this.factorTotal();
-    const [turnoInicio, turnoFin] = this.rangoTurno[this.aplicado().turno] ?? [0, 11];
-    const baseTotal = this.horasBase.reduce((total, hora) => total + hora.valor, 0);
-    const turnoBase = this.horasBase
-      .slice(turnoInicio, turnoFin + 1)
-      .reduce((total, hora) => total + hora.valor, 0);
-    const share = baseTotal > 0 ? turnoBase / baseTotal : 1;
-
-    return this.basePlatos
-      .map((plato) => {
-        const unidades = Math.max(1, Math.round(plato.unidades * factor * share));
-        const venta = unidades * plato.precio;
-        const costo = Math.round(unidades * plato.costoUnitario);
-        const margen = venta > 0 ? Math.round(((venta - costo) / venta) * 1000) / 10 : 0;
-        return { id: plato.id, nombre: plato.nombre, unidades, venta, costo, margen };
-      })
-      .sort((a, b) => b.venta - a.venta);
-  });
+  readonly topPlatos = computed(() => this.datos()?.topPlatos ?? []);
 
   readonly kpis = computed<KpiItem[]>(() => [
     {
       label: 'Ventas netas',
       value: this.money(this.ventasNetas()),
-      detail: `${this.comprobantes()} comprobantes`,
+      detail:
+        this.comprobantes() > 0
+          ? `${this.comprobantes()} comprobantes`
+          : 'Sin ventas en el rango',
     },
     {
       label: 'Costo de insumos',
@@ -325,7 +227,7 @@ export class Reportes {
     {
       label: 'Ticket promedio',
       value: this.money2(this.ticketPromedio()),
-      detail: '↑ 7.0% vs. anterior',
+      detail: 'Promedio por comprobante',
     },
   ]);
 
@@ -352,11 +254,12 @@ export class Reportes {
       return;
     }
 
-    const { desde, hasta, sucursal, turno } = this.formularioFiltros.getRawValue();
-    this.aplicado.set({ desde, hasta, sucursal, turno });
+    const { desde, hasta } = this.formularioFiltros.getRawValue();
+    this.aplicado.set({ desde, hasta });
     this.enviado.set(false);
+    this.cargar();
     this.mostrarAviso(
-      `Reporte actualizado: ${sucursal} · ${turno.toLowerCase()}.`
+      `Reporte actualizado: del ${this.fechaCorta(desde)} al ${this.fechaCorta(hasta)}.`
     );
   }
 
@@ -364,16 +267,15 @@ export class Reportes {
     const filtros = this.aplicado();
     const filas = [
       ['REPORTE DE VENTAS - EL HORNERO'],
-      ['Sucursal', filtros.sucursal],
-      ['Turno', filtros.turno],
       ['Desde', filtros.desde],
       ['Hasta', filtros.hasta],
       [],
       ['VENTAS NETAS', this.ventasNetas()],
       ['COSTO DE INSUMOS', this.costoInsumos()],
       ['UTILIDAD BRUTA', this.utilidadBruta()],
-      ['DESCUENTOS', this.descuentos()],
       ['COMPROBANTES', this.comprobantes()],
+      ['BOLETAS', this.boletas()],
+      ['FACTURAS', this.facturas()],
       [],
       ['PLATO', 'UNIDADES', 'VENTA NETA', 'COSTO', 'MARGEN'],
       ...this.topPlatos().map((plato) => [
@@ -448,14 +350,25 @@ export class Reportes {
     }
   }
 
-  private diasRango(desde: string, hasta: string): number {
-    const inicio = Date.parse(desde);
-    const fin = Date.parse(hasta);
-    if (Number.isNaN(inicio) || Number.isNaN(fin)) {
-      return 1;
-    }
-    const dias = Math.round((fin - inicio) / 86_400_000) + 1;
-    return Math.max(1, dias);
+  private etiquetaPago(tipoPago: string): string {
+    const etiquetas: Record<string, string> = {
+      EFECTIVO: 'Efectivo',
+      TARJETA: 'Tarjeta',
+      YAPE: 'Yape',
+      PLIN: 'Plin',
+      TRANSFERENCIA: 'Transferencia',
+    };
+    return etiquetas[tipoPago] ?? tipoPago;
+  }
+
+  /** Fecha local en formato ISO (yyyy-MM-dd) desplazada respecto a hoy. */
+  private rangoIso(dias: number): string {
+    const fecha = new Date();
+    fecha.setDate(fecha.getDate() + dias);
+    const anio = fecha.getFullYear();
+    const mes = String(fecha.getMonth() + 1).padStart(2, '0');
+    const dia = String(fecha.getDate()).padStart(2, '0');
+    return `${anio}-${mes}-${dia}`;
   }
 
   private fechaCorta(iso: string): string {

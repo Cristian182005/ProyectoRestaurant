@@ -106,6 +106,8 @@ public class MesaService {
 		mesa.setNumero(request.numero());
 		mesa.setCapacidad(request.capacidad());
 		mesa.setEstado(request.estado().trim());
+		mesa.setZona(
+				request.zona() == null || request.zona().isBlank() ? "principal" : request.zona().trim());
 	}
 
 	private Mesa buscarMesa(Integer id) {

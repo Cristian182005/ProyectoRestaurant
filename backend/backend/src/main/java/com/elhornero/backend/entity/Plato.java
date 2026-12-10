@@ -31,6 +31,14 @@ public class Plato {
 
 	private Double precio;
 
+	@Column(length = 20, unique = true)
+	private String codigo;
+
+	private Integer porciones;
+
+	@Column(name = "minutos_preparacion")
+	private Integer minutosPreparacion;
+
 	public Integer getId() {
 		return id;
 	}
@@ -85,6 +93,30 @@ public class Plato {
 
 	public void setPrecio(Double precio) {
 		this.precio = precio;
+	}
+
+	public String getCodigo() {
+		return codigo;
+	}
+
+	public void setCodigo(String codigo) {
+		this.codigo = codigo;
+	}
+
+	public Integer getPorciones() {
+		return porciones;
+	}
+
+	public void setPorciones(Integer porciones) {
+		this.porciones = porciones;
+	}
+
+	public Integer getMinutosPreparacion() {
+		return minutosPreparacion;
+	}
+
+	public void setMinutosPreparacion(Integer minutosPreparacion) {
+		this.minutosPreparacion = minutosPreparacion;
 	}
 
 }

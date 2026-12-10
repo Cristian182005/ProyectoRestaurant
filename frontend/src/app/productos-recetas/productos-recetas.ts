@@ -1,5 +1,11 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
+import { catchError, forkJoin, of } from 'rxjs';
+import {
+  CatalogoService,
+  IngredientePlato,
+  Plato,
+} from '../core/catalogo.service';
 import { SesionService } from '../core/sesion.service';
 import { SidebarComponent } from '../shared/sidebar/sidebar.component';
 
@@ -12,7 +18,7 @@ interface InsumoPorcion {
 }
 
 interface Producto {
-  id: string;
+  id: number;
   codigo: string;
   nombre: string;
   categoria: string;
@@ -39,429 +45,69 @@ interface CategoriaChip {
 export class ProductosRecetas {
   private readonly router = inject(Router);
   private readonly sesion = inject(SesionService);
+  private readonly catalogo = inject(CatalogoService);
 
   readonly sidebarOpen = signal(false);
   readonly activeSection = signal('Productos y recetas');
-  readonly dateLabel = 'Jue, 01 oct 2026';
+  readonly dateLabel = new Intl.DateTimeFormat('es-PE', {
+    weekday: 'short',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  }).format(new Date());
 
   readonly searchTerm = signal('');
   readonly searchOpen = signal(false);
   readonly categoriaActiva = signal('todos');
-  readonly selectedId = signal('PAR-001');
+  readonly selectedId = signal<number | null>(null);
 
+  readonly cargando = signal(true);
   readonly aviso = signal('');
   readonly failedImages = signal<Record<string, boolean>>({});
 
   private avisoTimer: ReturnType<typeof setTimeout> | null = null;
 
-  readonly productos = signal<Producto[]>([
-    {
-      id: 'PAR-001',
-      codigo: 'PAR-001',
-      nombre: 'Bife Ancho',
-      categoria: 'Parrilla',
-      precio: 99,
-      estado: 'disponible',
-      imagen:
-        '/platos/par-001.jpg',
-      porciones: 1,
-      minutos: 18,
-      preparacion:
-        'Sellar a brasas alta, finalizar a término solicitado y reposar 3 minutos. Servir con papa dorada y mantequilla de hierbas.',
-      receta: [
-        { insumo: 'Bife ancho crudo', cantidad: '0.350 kg', costo: 29.4 },
-        { insumo: 'Papa amarilla', cantidad: '0.220 kg', costo: 1.76 },
-        { insumo: 'Mantequilla de hierbas', cantidad: '0.030 kg', costo: 1.65 },
-        { insumo: 'Chimichurri de la casa', cantidad: '0.025 L', costo: 1.1 },
-        { insumo: 'Sal parrillera', cantidad: '0.008 kg', costo: 0.39 },
-        { insumo: 'Carbón vegetal', cantidad: '0.120 kg', costo: 0.5 },
-      ],
-    },
-    {
-      id: 'PAR-002',
-      codigo: 'PAR-002',
-      nombre: 'Parrillada El Hornero',
-      categoria: 'Parrilla',
-      precio: 149,
-      estado: 'disponible',
-      imagen:
-        '/platos/par-002.jpg',
-      porciones: 2,
-      minutos: 35,
-      preparacion:
-        'Cocinar cortes por separado según su punto, dejar reposar 5 minutos y emplatar en tabla de madera con guarniciones calientes.',
-      receta: [
-        { insumo: 'Bife ancho crudo', cantidad: '0.480 kg', costo: 40.32 },
-        { insumo: 'Lomo fino', cantidad: '0.250 kg', costo: 12.0 },
-        { insumo: 'Papa amarilla', cantidad: '0.400 kg', costo: 3.2 },
-        { insumo: 'Chimichurri de la casa', cantidad: '0.040 L', costo: 1.6 },
-        { insumo: 'Sal parrillera', cantidad: '0.010 kg', costo: 0.48 },
-        { insumo: 'Carbón vegetal', cantidad: '0.160 kg', costo: 0.8 },
-      ],
-    },
-    {
-      id: 'PAR-003',
-      codigo: 'PAR-003',
-      nombre: 'Lomo fino',
-      categoria: 'Parrilla',
-      precio: 119,
-      estado: 'pausado',
-      imagen:
-        '/platos/par-003.jpg',
-      porciones: 1,
-      minutos: 22,
-      preparacion:
-        'Sellar 2 minutos por lado, llevar a horno 6 minutos a 180 °C y reposar antes de cortar. Acompañar con champiñones salteados.',
-      receta: [
-        { insumo: 'Lomo fino', cantidad: '0.650 kg', costo: 32.0 },
-        { insumo: 'Papa amarilla', cantidad: '0.450 kg', costo: 3.6 },
-        { insumo: 'Mantequilla de hierbas', cantidad: '0.060 kg', costo: 3.3 },
-        { insumo: 'Champiñones', cantidad: '0.180 kg', costo: 4.5 },
-        { insumo: 'Sal parrillera', cantidad: '0.025 kg', costo: 1.2 },
-        { insumo: 'Carbón vegetal', cantidad: '0.500 kg', costo: 2.5 },
-      ],
-    },
-    {
-      id: 'PAR-004',
-      codigo: 'PAR-004',
-      nombre: 'Bife de chorizo',
-      categoria: 'Parrilla',
-      precio: 109,
-      estado: 'disponible',
-      imagen:
-        '/platos/par-004.jpg',
-      porciones: 1,
-      minutos: 16,
-      preparacion:
-        'Brasear a fuego medio-alto volteando una sola vez. Reposar 4 minutos y terminar con sal en escamas y chimichurri.',
-      receta: [
-        { insumo: 'Bife de chorizo crudo', cantidad: '0.500 kg', costo: 37.8 },
-        { insumo: 'Papa amarilla', cantidad: '0.250 kg', costo: 2.0 },
-        { insumo: 'Chimichurri de la casa', cantidad: '0.040 L', costo: 1.6 },
-        { insumo: 'Sal parrillera', cantidad: '0.010 kg', costo: 0.48 },
-        { insumo: 'Carbón vegetal', cantidad: '0.150 kg', costo: 0.75 },
-      ],
-    },
-    {
-      id: 'PAR-005',
-      codigo: 'PAR-005',
-      nombre: 'Costillar de cerdo',
-      categoria: 'Parrilla',
-      precio: 89,
-      estado: 'disponible',
-      imagen:
-        '/platos/par-005.jpg',
-      porciones: 1,
-      minutos: 40,
-      preparacion:
-        'Cocinar a fuego bajo 35 minutos, glasear con salsa BBQ a fuego alto y cortar en porciones antes de servir.',
-      receta: [
-        { insumo: 'Costillar de cerdo', cantidad: '0.700 kg', costo: 25.2 },
-        { insumo: 'Salsa BBQ de la casa', cantidad: '0.080 kg', costo: 2.4 },
-        { insumo: 'Papa amarilla', cantidad: '0.300 kg', costo: 2.4 },
-        { insumo: 'Carbón vegetal', cantidad: '0.200 kg', costo: 1.0 },
-        { insumo: 'Sal parrillera', cantidad: '0.015 kg', costo: 0.72 },
-      ],
-    },
-    {
-      id: 'PAR-006',
-      codigo: 'PAR-006',
-      nombre: 'Pollo a las brasas',
-      categoria: 'Parrilla',
-      precio: 79,
-      estado: 'disponible',
-      imagen:
-        '/platos/par-006.jpg',
-      porciones: 2,
-      minutos: 45,
-      preparacion:
-        'Marinar 12 horas, asar girando cada 10 minutos hasta dorar y servir con papa dorada y ají golf.',
-      receta: [
-        { insumo: 'Pollo entero', cantidad: '1.200 kg', costo: 16.0 },
-        { insumo: 'Papa amarilla', cantidad: '0.400 kg', costo: 3.2 },
-        { insumo: 'Ají golf', cantidad: '0.050 kg', costo: 1.5 },
-        { insumo: 'Carbón vegetal', cantidad: '0.250 kg', costo: 1.25 },
-        { insumo: 'Sal parrillera', cantidad: '0.015 kg', costo: 0.72 },
-      ],
-    },
-    {
-      id: 'ENT-001',
-      codigo: 'ENT-001',
-      nombre: 'Anticuchos',
-      categoria: 'Entradas',
-      precio: 59,
-      estado: 'disponible',
-      imagen:
-        '/platos/ent-001.jpg',
-      porciones: 1,
-      minutos: 25,
-      preparacion:
-        'Marinar en ají panca al menos 4 horas, cocinar a brasas medias girando y servir con papa y cebolla encurtida.',
-      receta: [
-        { insumo: 'Corazón de res', cantidad: '0.400 kg', costo: 8.4 },
-        { insumo: 'Papa amarilla', cantidad: '0.350 kg', costo: 2.8 },
-        { insumo: 'Ají panca', cantidad: '0.100 kg', costo: 3.2 },
-        { insumo: 'Cebolla roja', cantidad: '0.250 kg', costo: 2.4 },
-        { insumo: 'Sal parrillera', cantidad: '0.012 kg', costo: 0.6 },
-        { insumo: 'Carbón vegetal', cantidad: '0.240 kg', costo: 1.2 },
-      ],
-    },
-    {
-      id: 'ENT-002',
-      codigo: 'ENT-002',
-      nombre: 'Chorizo artesanal',
-      categoria: 'Entradas',
-      precio: 32,
-      estado: 'pausado',
-      imagen:
-        '/platos/ent-002.jpg',
-      porciones: 1,
-      minutos: 12,
-      preparacion:
-        'Cocinar a brasas medias volteando con frecuencia hasta dorar. Servir en pan crujiente con ají amarillo y cebolla.',
-      receta: [
-        { insumo: 'Chorizo fresco', cantidad: '0.350 kg', costo: 7.0 },
-        { insumo: 'Pan francés', cantidad: '2 und', costo: 1.0 },
-        { insumo: 'Ají amarillo', cantidad: '0.050 kg', costo: 1.2 },
-        { insumo: 'Cebolla roja', cantidad: '0.150 kg', costo: 0.6 },
-        { insumo: 'Carbón vegetal', cantidad: '0.280 kg', costo: 1.4 },
-      ],
-    },
-    {
-      id: 'ENT-003',
-      codigo: 'ENT-003',
-      nombre: 'Provoleta a la brasa',
-      categoria: 'Entradas',
-      precio: 42,
-      estado: 'disponible',
-      imagen:
-        '/platos/ent-003.jpg',
-      porciones: 1,
-      minutos: 10,
-      preparacion:
-        'Derretir el provolone en plancha con brasa, terminar con tomate, albahaca y aceite de oliva. Servir de inmediato.',
-      receta: [
-        { insumo: 'Queso provolone', cantidad: '0.250 kg', costo: 9.5 },
-        { insumo: 'Tomate', cantidad: '0.150 kg', costo: 1.2 },
-        { insumo: 'Albahaca fresca', cantidad: '0.020 kg', costo: 1.0 },
-        { insumo: 'Aceite de oliva', cantidad: '0.020 L', costo: 1.4 },
-        { insumo: 'Pan rústico', cantidad: '1 und', costo: 1.0 },
-        { insumo: 'Carbón vegetal', cantidad: '0.120 kg', costo: 0.6 },
-      ],
-    },
-    {
-      id: 'ENT-004',
-      codigo: 'ENT-004',
-      nombre: 'Papa rellena',
-      categoria: 'Entradas',
-      precio: 18,
-      estado: 'disponible',
-      imagen:
-        '/platos/ent-004.jpg',
-      porciones: 1,
-      minutos: 20,
-      preparacion:
-        'Rellenar con carne guisada, empanizar y freír hasta dorar. Escurrir y servir con salsa huancaína.',
-      receta: [
-        { insumo: 'Papa amarilla', cantidad: '0.300 kg', costo: 2.4 },
-        { insumo: 'Carne molida', cantidad: '0.150 kg', costo: 4.5 },
-        { insumo: 'Huevo', cantidad: '1 und', costo: 0.6 },
-        { insumo: 'Ají panca', cantidad: '0.030 kg', costo: 0.6 },
-        { insumo: 'Aceite de fritura', cantidad: '0.040 L', costo: 1.2 },
-      ],
-    },
-    {
-      id: 'ENT-005',
-      codigo: 'ENT-005',
-      nombre: 'Causa limeña',
-      categoria: 'Entradas',
-      precio: 22,
-      estado: 'disponible',
-      imagen:
-        '/platos/ent-005.jpg',
-      porciones: 1,
-      minutos: 15,
-      preparacion:
-        'Montar en capas de papa amarilla templada con relleno frío, decorar con palta y huevo duro.',
-      receta: [
-        { insumo: 'Papa amarilla', cantidad: '0.350 kg', costo: 2.8 },
-        { insumo: 'Palta', cantidad: '0.150 kg', costo: 3.0 },
-        { insumo: 'Atún en aceite', cantidad: '0.120 kg', costo: 4.2 },
-        { insumo: 'Huevo', cantidad: '1 und', costo: 0.6 },
-        { insumo: 'Mayonesa', cantidad: '0.030 kg', costo: 0.9 },
-      ],
-    },
-    {
-      id: 'ENT-006',
-      codigo: 'ENT-006',
-      nombre: 'Papa a la huancaína',
-      categoria: 'Entradas',
-      precio: 20,
-      estado: 'disponible',
-      imagen:
-        '/platos/ent-006.jpg',
-      porciones: 1,
-      minutos: 15,
-      preparacion:
-        'Licuar ají amarillo con queso y galleta, coccionar a fuego bajo y servir sobre papa amarilla con huevo duro.',
-      receta: [
-        { insumo: 'Papa amarilla', cantidad: '0.300 kg', costo: 2.4 },
-        { insumo: 'Queso fresco', cantidad: '0.100 kg', costo: 2.6 },
-        { insumo: 'Ají amarillo', cantidad: '0.080 kg', costo: 1.6 },
-        { insumo: 'Galleta soda', cantidad: '0.040 kg', costo: 0.5 },
-        { insumo: 'Leche evaporada', cantidad: '0.060 L', costo: 0.4 },
-      ],
-    },
-    {
-      id: 'GRU-001',
-      codigo: 'GRU-001',
-      nombre: 'Papa amarilla frita',
-      categoria: 'Guarniciones',
-      precio: 12,
-      estado: 'disponible',
-      imagen:
-        '/platos/gru-001.jpg',
-      porciones: 1,
-      minutos: 8,
-      preparacion:
-        'Doble cocción: blanquear 4 minutos y freír a 180 °C hasta dorar. Salar al momento de servir.',
-      receta: [
-        { insumo: 'Papa amarilla', cantidad: '0.300 kg', costo: 2.4 },
-        { insumo: 'Aceite de fritura', cantidad: '0.060 L', costo: 1.8 },
-        { insumo: 'Sal parrillera', cantidad: '0.008 kg', costo: 0.39 },
-      ],
-    },
-    {
-      id: 'GRU-002',
-      codigo: 'GRU-002',
-      nombre: 'Yuca crocante',
-      categoria: 'Guarniciones',
-      precio: 12,
-      estado: 'disponible',
-      imagen:
-        '/platos/gru-002.jpg',
-      porciones: 1,
-      minutos: 10,
-      preparacion:
-        'Hervir hasta que abra, secar bien y freír a fuego alto para lograr el exterior crujiente. Servir con salsa de ají.',
-      receta: [
-        { insumo: 'Yuca', cantidad: '0.300 kg', costo: 2.1 },
-        { insumo: 'Aceite de fritura', cantidad: '0.060 L', costo: 1.8 },
-        { insumo: 'Sal parrillera', cantidad: '0.008 kg', costo: 0.39 },
-      ],
-    },
-    {
-      id: 'GRU-003',
-      codigo: 'GRU-003',
-      nombre: 'Ensalada mixta',
-      categoria: 'Guarniciones',
-      precio: 14,
-      estado: 'disponible',
-      imagen:
-        '/platos/gru-003.jpg',
-      porciones: 1,
-      minutos: 6,
-      preparacion:
-        'Lavar y cortar vegetales al momento, aliñar con aceite, limón y sal antes de emplatar.',
-      receta: [
-        { insumo: 'Lechuga criolla', cantidad: '0.150 kg', costo: 1.2 },
-        { insumo: 'Tomate', cantidad: '0.120 kg', costo: 0.96 },
-        { insumo: 'Cebolla roja', cantidad: '0.050 kg', costo: 0.3 },
-        { insumo: 'Aceite de oliva', cantidad: '0.030 L', costo: 0.9 },
-        { insumo: 'Limón', cantidad: '0.020 kg', costo: 0.2 },
-      ],
-    },
-    {
-      id: 'GRU-004',
-      codigo: 'GRU-004',
-      nombre: 'Camote frito',
-      categoria: 'Guarniciones',
-      precio: 14,
-      estado: 'disponible',
-      imagen:
-        '/platos/gru-004.jpg',
-      porciones: 1,
-      minutos: 9,
-      preparacion:
-        'Cortar en gajos gruesos, freír hasta dorar y escurrir sobre papel. Salar ligeramente al servir.',
-      receta: [
-        { insumo: 'Camote', cantidad: '0.300 kg', costo: 2.4 },
-        { insumo: 'Aceite de fritura', cantidad: '0.060 L', costo: 1.8 },
-        { insumo: 'Sal parrillera', cantidad: '0.008 kg', costo: 0.39 },
-      ],
-    },
-    {
-      id: 'BEB-001',
-      codigo: 'BEB-001',
-      nombre: 'Chicha morada',
-      categoria: 'Bebidas',
-      precio: 10,
-      estado: 'disponible',
-      imagen:
-        '/platos/beb-001.jpg',
-      porciones: 4,
-      minutos: 30,
-      preparacion:
-        'Hervir maíz morado con piña y canela, endulzar, enfriar y servir con hielo y trozos de piña.',
-      receta: [
-        { insumo: 'Maíz morado', cantidad: '0.120 kg', costo: 3.6 },
-        { insumo: 'Piña', cantidad: '0.100 kg', costo: 1.0 },
-        { insumo: 'Limón', cantidad: '0.040 kg', costo: 0.4 },
-        { insumo: 'Azúcar blanca', cantidad: '0.080 kg', costo: 0.48 },
-      ],
-    },
-    {
-      id: 'BEB-002',
-      codigo: 'BEB-002',
-      nombre: 'Limonada de hierbabuena',
-      categoria: 'Bebidas',
-      precio: 12,
-      estado: 'disponible',
-      imagen:
-        '/platos/beb-002.jpg',
-      porciones: 2,
-      minutos: 5,
-      preparacion:
-        'Prensar limones, mezclar con agua fría, azúcar y hierbabuena fresca. Servir con hielo.',
-      receta: [
-        { insumo: 'Limón', cantidad: '0.120 kg', costo: 1.2 },
-        { insumo: 'Azúcar blanca', cantidad: '0.060 kg', costo: 0.36 },
-        { insumo: 'Hierbabuena', cantidad: '0.010 kg', costo: 0.6 },
-        { insumo: 'Agua purificada', cantidad: '0.400 L', costo: 0.12 },
-      ],
-    },
-    {
-      id: 'BEB-003',
-      codigo: 'BEB-003',
-      nombre: 'Cerveza artesanal negra',
-      categoria: 'Bebidas',
-      precio: 16,
-      estado: 'disponible',
-      imagen:
-        '/platos/beb-003.jpg',
-      porciones: 1,
-      minutos: 2,
-      preparacion: 'Servir entre 6 y 8 °C en vaso frío, sin vertir el sedimentio del fondo.',
-      receta: [
-        { insumo: 'Cerveza negra 330 ml', cantidad: '1 und', costo: 7.5 },
-        { insumo: 'Vaso desechable', cantidad: '1 und', costo: 0.3 },
-      ],
-    },
-    {
-      id: 'BEB-004',
-      codigo: 'BEB-004',
-      nombre: 'Agua mineral 500 ml',
-      categoria: 'Bebidas',
-      precio: 6,
-      estado: 'disponible',
-      imagen:
-        '/platos/beb-004.jpg',
-      porciones: 1,
-      minutos: 1,
-      preparacion: 'Servir fría con hielo y rodaja de limón.',
-      receta: [{ insumo: 'Agua mineral 500 ml', cantidad: '1 und', costo: 2.1 }],
-    },
-  ]);
+  readonly productos = signal<Producto[]>([]);
+
+  constructor() {
+    this.cargar();
+  }
+
+  cargar(): void {
+    this.cargando.set(true);
+    this.catalogo.listarPlatos().subscribe({
+      next: (platos) => {
+        if (platos.length === 0) {
+          this.productos.set([]);
+          this.cargando.set(false);
+          return;
+        }
+        forkJoin(
+          platos.map((plato) =>
+            this.catalogo.listarIngredientes(plato.id).pipe(
+              catchError(() => of([] as IngredientePlato[]))
+            )
+          )
+        ).subscribe((recetas) => {
+          this.productos.set(
+            platos.map((plato, indice) =>
+              this.construirProducto(plato, recetas[indice] ?? [])
+            )
+          );
+          this.aseleccionarPrimero(platos);
+          this.cargando.set(false);
+          if (recetas.every((lista) => lista.length === 0)) {
+            this.mostrarAviso('No se pudieron cargar las recetas de los platos.');
+          }
+        });
+      },
+      error: () => {
+        this.productos.set([]);
+        this.cargando.set(false);
+        this.mostrarAviso('No se pudo cargar la carta. Intenta de nuevo.');
+      },
+    });
+  }
 
   readonly chips = computed<CategoriaChip[]>(() => {
     const productos = this.productos();
@@ -535,7 +181,7 @@ export class ProductosRecetas {
     return `S/ ${entero}`;
   }
 
-  seleccionar(id: string): void {
+  seleccionar(id: number): void {
     this.selectedId.set(id);
   }
 
@@ -554,11 +200,12 @@ export class ProductosRecetas {
     this.searchTerm.set((event.target as HTMLInputElement).value);
   }
 
-  markFailed(id: string): void {
+  markFailed(id: number): void {
     this.failedImages.update((map) => ({ ...map, [id]: true }));
   }
 
   actualizarCostos(): void {
+    this.cargar();
     this.mostrarAviso('Costos recalculados con las existencias actuales del inventario.');
   }
 
@@ -597,6 +244,41 @@ export class ProductosRecetas {
   onLogout(): void {
     this.sesion.cerrarSesion();
     void this.router.navigate(['/']);
+  }
+
+  private construirProducto(plato: Plato, ingredientes: IngredientePlato[]): Producto {
+    const receta: InsumoPorcion[] = ingredientes.map((ingrediente) => {
+      const cantidad = ingrediente.cantidadRequerida ?? 0;
+      const insumo = ingrediente.insumo;
+      const costoUnitario = insumo?.costoUnitario ?? 0;
+      const unidad = (insumo?.unidadMedida ?? '').trim().toLowerCase();
+      return {
+        insumo: insumo?.nombre ?? 'Insumo sin nombre',
+        cantidad: unidad ? `${cantidad.toFixed(3)} ${unidad}` : `${cantidad}`,
+        costo: Math.round(cantidad * costoUnitario * 100) / 100,
+      };
+    });
+
+    return {
+      id: plato.id,
+      codigo: plato.codigo?.trim() || `PL-${String(plato.id).padStart(3, '0')}`,
+      nombre: plato.nombre,
+      categoria: plato.categoria,
+      precio: plato.precio,
+      estado: plato.activo ? 'disponible' : 'pausado',
+      imagen: plato.imagen ?? '',
+      porciones: plato.porciones ?? 4,
+      minutos: plato.minutosPreparacion ?? 15,
+      preparacion: plato.descripcion ?? '',
+      receta,
+    };
+  }
+
+  private aseleccionarPrimero(platos: Plato[]): void {
+    const actual = this.selectedId();
+    if (actual == null || !platos.some((plato) => plato.id === actual)) {
+      this.selectedId.set(platos[0]?.id ?? null);
+    }
   }
 
   private mostrarAviso(mensaje: string): void {

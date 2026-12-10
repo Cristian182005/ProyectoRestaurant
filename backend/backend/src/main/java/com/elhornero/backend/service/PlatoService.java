@@ -52,6 +52,7 @@ public class PlatoService {
 		if (platoRepository.existsByNombreIgnoreCase(nombre)) {
 			throw new OperacionNoPermitidaException("Ya existe un plato con el nombre '" + nombre + "'");
 		}
+		validarCodigoDisponible(request, null);
 		Plato plato = new Plato();
 		aplicarDatos(plato, request);
 		return platoRepository.save(plato);
@@ -68,6 +69,7 @@ public class PlatoService {
 					throw new OperacionNoPermitidaException(
 							"Ya existe otro plato con el nombre '" + nombre + "'");
 				});
+		validarCodigoDisponible(request, id);
 		aplicarDatos(plato, request);
 		return platoRepository.save(plato);
 	}
@@ -123,6 +125,27 @@ public class PlatoService {
 		if (request.precio() <= 0 || !Double.isFinite(request.precio())) {
 			throw new DatoInvalidoException("El precio del plato debe ser mayor a 0");
 		}
+		if (request.codigo() != null && request.codigo().trim().length() > 20) {
+			throw new DatoInvalidoException("El código del plato no puede superar 20 caracteres");
+		}
+		if (request.porciones() != null && request.porciones() < 1) {
+			throw new DatoInvalidoException("Las porciones del plato deben ser al menos 1");
+		}
+		if (request.minutosPreparacion() != null && request.minutosPreparacion() < 0) {
+			throw new DatoInvalidoException("Los minutos de preparación no pueden ser negativos");
+		}
+	}
+
+	private void validarCodigoDisponible(PlatoRequest request, Integer idExcluido) {
+		if (request.codigo() == null || request.codigo().isBlank()) {
+			return;
+		}
+		platoRepository.findByCodigoIgnoreCase(request.codigo().trim())
+				.filter(existente -> idExcluido == null || !existente.getId().equals(idExcluido))
+				.ifPresent(existente -> {
+					throw new OperacionNoPermitidaException(
+							"Ya existe un plato con el código '" + request.codigo().trim() + "'");
+				});
 	}
 
 	private void aplicarDatos(Plato plato, PlatoRequest request) {
@@ -132,6 +155,11 @@ public class PlatoService {
 		plato.setCategoria(request.categoria().trim());
 		plato.setPrecio(request.precio());
 		plato.setActivo(request.activo() == null || request.activo());
+		plato.setCodigo(request.codigo() == null || request.codigo().isBlank() ? null
+				: request.codigo().trim());
+		plato.setPorciones(request.porciones() == null ? 4 : request.porciones());
+		plato.setMinutosPreparacion(
+				request.minutosPreparacion() == null ? 15 : request.minutosPreparacion());
 	}
 
 	private Plato buscarPlato(Integer id) {

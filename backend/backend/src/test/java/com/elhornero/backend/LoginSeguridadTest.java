@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.elhornero.backend.entity.Persona;
+import com.elhornero.backend.entity.Plato;
 import com.elhornero.backend.entity.Usuario;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
@@ -254,6 +255,35 @@ class LoginSeguridadTest extends BasePruebaIntegracion {
 		mockMvc.perform(get("/api/platos").header("Authorization",
 				bearer("token.totalmente.falso")))
 				.andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	void recetasLecturaMozoYEcrituraSoloAdministrador() throws Exception {
+		crearUsuarioDirecto("mozo.recetas@elhornero.pe", "MOZO");
+		crearUsuarioDirecto("cajero.recetas@elhornero.pe", "CAJERO");
+		String tokenMozo = login("mozo.recetas@elhornero.pe");
+		String tokenCajero = login("cajero.recetas@elhornero.pe");
+
+		Plato plato = new Plato();
+		plato.setNombre("Plato Recetas Seguridad");
+		plato.setCategoria("Pruebas");
+		plato.setPrecio(10.0);
+		plato.setActivo(true);
+		int platoId = platoRepository.save(plato).getId();
+
+		// El mozo consulta la receta (vista de productos y recetas) ...
+		mockMvc.perform(get("/api/ingredientes/plato/" + platoId)
+				.header("Authorization", bearer(tokenMozo)))
+				.andExpect(status().isOk());
+		// ... el cajero no ...
+		mockMvc.perform(get("/api/ingredientes/plato/" + platoId)
+				.header("Authorization", bearer(tokenCajero)))
+				.andExpect(status().isForbidden());
+		// ... y nadie mas que administrador puede escribirla.
+		mockMvc.perform(post("/api/ingredientes").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"platoId\":" + platoId + ",\"insumoId\":1,\"cantidadRequerida\":0.2}")
+				.header("Authorization", bearer(tokenMozo)))
+				.andExpect(status().isForbidden());
 	}
 
 	// ------------------------------------------------------------------

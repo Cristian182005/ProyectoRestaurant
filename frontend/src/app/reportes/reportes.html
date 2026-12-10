@@ -136,67 +136,6 @@
             </div>
           </div>
 
-          <div class="w-[196px] max-w-full">
-            <label
-              for="rep-sucursal"
-              class="mb-1.5 block text-[0.7rem] font-semibold text-ink-700"
-            >
-              Sucursal
-            </label>
-            <div class="relative">
-              <select
-                id="rep-sucursal"
-                formControlName="sucursal"
-                class="h-[42px] w-full appearance-none rounded-[10px] border border-cream-400 bg-white pr-8 pl-3 text-[0.8rem] text-ink-800 outline-none transition-colors focus:border-terra-600/60 focus:ring-2 focus:ring-terra-600/15"
-              >
-                @for (item of sucursales; track item) {
-                  <option [value]="item">{{ item }}</option>
-                }
-              </select>
-              <svg
-                class="pointer-events-none absolute top-1/2 right-3 h-3.5 w-3.5 -translate-y-1/2 text-ink-400"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="m6 9 6 6 6-6" />
-              </svg>
-            </div>
-          </div>
-
-          <div class="w-[176px] max-w-full">
-            <label for="rep-turno" class="mb-1.5 block text-[0.7rem] font-semibold text-ink-700">
-              Turno
-            </label>
-            <div class="relative">
-              <select
-                id="rep-turno"
-                formControlName="turno"
-                class="h-[42px] w-full appearance-none rounded-[10px] border border-cream-400 bg-white pr-8 pl-3 text-[0.8rem] text-ink-800 outline-none transition-colors focus:border-terra-600/60 focus:ring-2 focus:ring-terra-600/15"
-              >
-                @for (item of turnos; track item) {
-                  <option [value]="item">{{ item }}</option>
-                }
-              </select>
-              <svg
-                class="pointer-events-none absolute top-1/2 right-3 h-3.5 w-3.5 -translate-y-1/2 text-ink-400"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="m6 9 6 6 6-6" />
-              </svg>
-            </div>
-          </div>
-
           <div class="flex flex-wrap items-center gap-2.5">
             <button
               type="submit"
@@ -294,7 +233,11 @@
               Ventas por hora
             </h2>
             <span class="text-[0.7rem] whitespace-nowrap text-ink-400">
-              Pico: {{ pico().hora }} · {{ money(pico().valor) }}
+              @if (maxHora() > 0) {
+                Pico: {{ pico().hora }} · {{ money(pico().valor) }}
+              } @else {
+                Sin ventas
+              }
             </span>
           </div>
 
@@ -359,12 +302,6 @@
                 {{ money(utilidadBruta()) }}
               </span>
             </div>
-            <div class="flex items-baseline justify-between gap-3">
-              <span class="text-[0.78rem] text-white/70">Descuentos</span>
-              <span class="text-[0.85rem] font-semibold tabular-nums text-white/80">
-                {{ money(descuentos()) }}
-              </span>
-            </div>
           </div>
 
           <p class="mt-5 border-t border-white/10 pt-3.5 text-[0.7rem] leading-relaxed text-white/45">
@@ -403,6 +340,8 @@
                   ></div>
                 </div>
               </div>
+            } @empty {
+              <p class="text-[0.76rem] text-ink-400">Sin ventas en el rango seleccionado.</p>
             }
           </div>
 
@@ -469,6 +408,15 @@
                   </td>
                   <td class="px-4 py-3.5 text-right text-[0.82rem] font-bold tabular-nums text-ok-600">
                     {{ plato.margen.toFixed(1) }}%
+                  </td>
+                </tr>
+              } @empty {
+                <tr class="border-t border-cream-300">
+                  <td
+                    colspan="6"
+                    class="px-4 py-8 text-center text-[0.8rem] text-ink-400"
+                  >
+                    Sin ventas en el rango seleccionado.
                   </td>
                 </tr>
               }

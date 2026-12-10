@@ -31,7 +31,7 @@
         </button>
         <div class="topbar-titles">
           <h1>Panel administrativo</h1>
-          <p>Cierre parcial · Turno cena · Actualizado 22:14</p>
+          <p>{{ subtituloTopbar }}</p>
         </div>
       </div>
 
@@ -76,7 +76,7 @@
 
     <main class="content">
       <section class="kpi-grid" aria-label="Indicadores del día">
-        @for (kpi of kpis; track kpi.label) {
+        @for (kpi of kpis(); track kpi.label) {
           <article class="kpi-card" [attr.data-tone]="kpi.tone">
             <div class="kpi-head">
               <span class="kpi-label">{{ kpi.label }}</span>
@@ -102,80 +102,85 @@
         }
       </section>
 
-      <section class="charts" aria-label="Gráficos del turno">
-        <article class="card chart-card">
-          <header class="card-head">
-            <h2>Ventas por hora</h2>
-            <span class="card-sub">S/ · 01 oct 2026</span>
-          </header>
-          <div
-            class="bars"
-            role="img"
-            aria-label="Ventas por hora: 12 h a 22 h, con pico a las 20 h de S/ 3.8 mil"
-          >
-            @for (bar of hourBars; track bar.label) {
-              <div class="bar-col">
-                <div class="bar-plot">
-                  @if (bar.tag) {
-                    <span class="bar-tag">{{ bar.tag }}</span>
-                  }
-                  <span
-                    class="bar"
-                    [class.bar--peak]="bar.peak === true"
-                    [style.height.px]="bar.height"
-                  ></span>
+      @if (puedeVerComprobantes) {
+        <section class="charts" aria-label="Gráficos del turno">
+          <article class="card chart-card">
+            <header class="card-head">
+              <h2>Ventas por hora</h2>
+              <span class="card-sub">S/ · {{ fechaCorta }}</span>
+            </header>
+            <div class="bars" role="img" aria-label="Ventas por hora del día">
+              @for (bar of hourBars(); track bar.label) {
+                <div class="bar-col">
+                  <div class="bar-plot">
+                    @if (bar.tag) {
+                      <span class="bar-tag">{{ bar.tag }}</span>
+                    }
+                    <span
+                      class="bar"
+                      [class.bar--peak]="bar.peak === true"
+                      [style.height.px]="bar.height"
+                    ></span>
+                  </div>
+                  <span class="bar-hour">{{ bar.label }}</span>
                 </div>
-                <span class="bar-hour">{{ bar.label }}</span>
-              </div>
-            }
-          </div>
-        </article>
+              }
+            </div>
+          </article>
 
-        <article class="card pay-card">
-          <header class="card-head">
-            <h2>Métodos de pago</h2>
-            <span class="card-sub">Total S/ 18,460</span>
-          </header>
+          <article class="card pay-card">
+            <header class="card-head">
+              <h2>Métodos de pago</h2>
+              <span class="card-sub">Total {{ totalVentasLabel() }}</span>
+            </header>
 
-          <div class="pay-body">
-            <div
-              class="donut"
-              [style.background]="donutGradient"
-              role="img"
-              [attr.aria-label]="'Distribución de pagos: Tarjeta ' + topShare + ' por ciento'"
-            >
-              <div class="donut-hole">
-                <span>{{ topShare }}%</span>
+            <div class="pay-body">
+              <div
+                class="donut"
+                [style.background]="donutGradient()"
+                role="img"
+                [attr.aria-label]="'Distribución de pagos: ' + topShare() + ' por ciento en el método principal'"
+              >
+                <div class="donut-hole">
+                  <span>{{ topShare() }}%</span>
+                </div>
               </div>
+
+              <ul class="legend">
+                @for (method of payments(); track method.label) {
+                  <li>
+                    <span class="legend-dot" [style.background]="method.color"></span>
+                    <span class="legend-label">{{ method.label }}</span>
+                    <span class="legend-amount">{{ method.amount }}</span>
+                  </li>
+                }
+              </ul>
             </div>
 
-            <ul class="legend">
-              @for (method of payments; track method.label) {
-                <li>
-                  <span class="legend-dot" [style.background]="method.color"></span>
-                  <span class="legend-label">{{ method.label }}</span>
-                  <span class="legend-amount">{{ method.amount }}</span>
-                </li>
-              }
-            </ul>
-          </div>
+            <div class="reconciled">
+              <span>Caja conciliada</span>
+              <span>S/ 0.00</span>
+            </div>
+          </article>
+        </section>
+      }
 
-          <div class="reconciled">
-            <span>Caja conciliada</span>
-            <span>S/ 0.00</span>
-          </div>
-        </article>
-      </section>
-
-      <section class="lists" aria-label="Detalle operativo">
+      <section
+        class="lists"
+        [class.lists-single]="!puedeVerInsumos"
+        aria-label="Detalle operativo"
+      >
         <article class="card dishes-card">
           <header class="card-head">
             <h2>Platos más vendidos</h2>
-            <span class="card-sub">95 porciones</span>
+            <span class="card-sub">{{ porcionesTotales() }} porciones</span>
           </header>
 
+          @if (topDishes().length === 0) {
+            <p class="empty-state">Aún no hay ventas registradas hoy.</p>
+          }
           <ul class="dishes">
-            @for (dish of topDishes; track dish.name; let i = $index) {
+            @for (dish of topDishes(); track dish.name; let i = $index) {
               <li class="dish">
                 <span class="dish-index">{{ indexLabel(i + 1) }}</span>
                 <div class="dish-body">
@@ -196,45 +201,50 @@
           </ul>
         </article>
 
-        <article class="card stock-card">
-          <header class="card-head">
-            <h2>Alertas de stock</h2>
-            <span class="card-sub">3 críticas</span>
-          </header>
+        @if (puedeVerInsumos) {
+          <article class="card stock-card">
+            <header class="card-head">
+              <h2>Alertas de stock</h2>
+              <span class="card-sub">{{ alertasCriticas() }} críticas</span>
+            </header>
 
-          <ul class="alerts">
-            @for (alert of stockAlerts; track alert.name) {
-              <li class="alert">
-                <span class="alert-icon">
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.8"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path
-                      d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"
-                    />
-                    <path d="M12 9v4" />
-                    <path d="M12 17h.01" />
-                  </svg>
-                </span>
-                <span class="alert-text">
-                  <span class="alert-name">{{ alert.name }}</span>
-                  <span class="alert-min">{{ alert.minimum }}</span>
-                </span>
-                <span class="alert-pill">{{ alert.current }}</span>
-              </li>
+            @if (stockAlerts().length === 0) {
+              <p class="empty-state">Sin alertas de stock: todo por encima del mínimo.</p>
             }
-          </ul>
+            <ul class="alerts">
+              @for (alert of stockAlerts(); track alert.name) {
+                <li class="alert">
+                  <span class="alert-icon">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"
+                      />
+                      <path d="M12 9v4" />
+                      <path d="M12 17h.01" />
+                    </svg>
+                  </span>
+                  <span class="alert-text">
+                    <span class="alert-name">{{ alert.name }}</span>
+                    <span class="alert-min">{{ alert.minimum }}</span>
+                  </span>
+                  <span class="alert-pill">{{ alert.current }}</span>
+                </li>
+              }
+            </ul>
 
-          <button type="button" class="stock-link">
-            Revisar movimientos <span aria-hidden="true">→</span>
-          </button>
-        </article>
+            <button type="button" class="stock-link">
+              Revisar movimientos <span aria-hidden="true">→</span>
+            </button>
+          </article>
+        }
       </section>
     </main>
   </div>

@@ -20,6 +20,9 @@ public class Mesa {
 	@Column(length = 50)
 	private String estado;
 
+	@Column(length = 50)
+	private String zona;
+
 	private Integer capacidad;
 
 	public Integer getId() {
@@ -44,6 +47,14 @@ public class Mesa {
 
 	public void setEstado(String estado) {
 		this.estado = estado;
+	}
+
+	public String getZona() {
+		return zona;
+	}
+
+	public void setZona(String zona) {
+		this.zona = zona;
 	}
 
 	public Integer getCapacidad() {
