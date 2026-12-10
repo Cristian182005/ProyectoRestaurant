@@ -9,6 +9,8 @@ import {
   ValidatorFn,
   Validators,
 } from '@angular/forms';
+import autoTable from 'jspdf-autotable';
+import { jsPDF } from 'jspdf';
 import { ReporteVentas, ReporteService } from '../core/reporte.service';
 import { SesionService } from '../core/sesion.service';
 import { SidebarComponent } from '../shared/sidebar/sidebar.component';
@@ -300,7 +302,65 @@ export class Reportes {
   }
 
   exportarPdf(): void {
-    this.mostrarAviso('La exportación a PDF estará disponible próximamente.');
+    const filtros = this.aplicado();
+    const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+    const ancho = doc.internal.pageSize.getWidth();
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(16);
+    doc.text('REPORTE DE VENTAS - EL HORNERO', 40, 48);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(10);
+    doc.text(`Del ${this.fechaCorta(filtros.desde)} al ${this.fechaCorta(filtros.hasta)}`, 40, 66);
+
+    const kpis: [string, string][] = [
+      ['Ventas netas', this.money(this.ventasNetas())],
+      ['Costo de insumos', this.money(this.costoInsumos())],
+      ['Utilidad bruta', this.money(this.utilidadBruta())],
+      ['Ticket promedio', this.money2(this.ticketPromedio())],
+      ['Comprobantes', String(this.comprobantes())],
+      ['Boletas / Facturas', `${this.boletas()} / ${this.facturas()}`],
+      ...this.metodos().map(
+        (metodo): [string, string] => [`Pago: ${metodo.nombre}`, this.money(metodo.monto)]
+      ),
+    ];
+
+    let y = 92;
+    doc.setDrawColor(231, 224, 213);
+    for (const [etiqueta, valor] of kpis) {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(10);
+      doc.text(etiqueta, 40, y);
+      doc.setFont('helvetica', 'bold');
+      doc.text(valor, 240, y);
+      doc.line(40, y + 6, ancho - 40, y + 6);
+      y += 24;
+    }
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11);
+    doc.text('Top platos vendidos', 40, y + 10);
+
+    autoTable(doc, {
+      startY: y + 20,
+      margin: { left: 40, right: 40 },
+      head: [['#', 'Plato', 'Unidades', 'Venta neta', 'Costo', 'Margen']],
+      body: this.topPlatos().map((plato, indice) => [
+        this.indexPlato(indice),
+        plato.nombre,
+        String(plato.unidades),
+        this.money(plato.venta),
+        this.money(plato.costo),
+        `${plato.margen}%`,
+      ]),
+      styles: { fontSize: 9, cellPadding: 5 },
+      headStyles: { fillColor: [184, 83, 39], textColor: [255, 253, 249] },
+      alternateRowStyles: { fillColor: [247, 244, 239] },
+    });
+
+    doc.save('reporte-ventas-el-hornero.pdf');
+    this.mostrarAviso('PDF generado correctamente.');
   }
 
   money(value: number): string {

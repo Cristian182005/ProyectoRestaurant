@@ -262,14 +262,12 @@ describe('Reportes', () => {
     expect(componente.aviso()).toBe('Exportadas 2 filas a CSV.');
   });
 
-  it('informa que el PDF estará disponible próximamente', () => {
+  it('genera el PDF del reporte y avisa al usuario', () => {
     responderReporte();
     botonPorTexto('Exportar PDF').click();
     fixture.detectChanges();
 
-    expect(componente.aviso()).toBe(
-      'La exportación a PDF estará disponible próximamente.'
-    );
+    expect(componente.aviso()).toBe('PDF generado correctamente.');
   });
 
   it('limpia el temporizador del aviso al destruir el componente', fakeAsync(() => {
@@ -280,8 +278,6 @@ describe('Reportes', () => {
     fixture.destroy();
     tick(4000);
 
-    expect(componente.aviso()).toBe(
-      'La exportación a PDF estará disponible próximamente.'
-    );
+    expect(componente.aviso()).toBe('PDF generado correctamente.');
   }));
 });

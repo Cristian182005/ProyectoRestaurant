@@ -48,7 +48,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 @Component
-@Profile("dev")
+@Profile({ "dev", "seed" })
 public class DevDataSeeder implements CommandLineRunner {
 
 	private record UsuarioSemilla(String email, String password, String nombre, String rol,

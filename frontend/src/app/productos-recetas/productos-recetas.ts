@@ -1,4 +1,5 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { catchError, forkJoin, of } from 'rxjs';
 import {
@@ -39,7 +40,7 @@ interface CategoriaChip {
 
 @Component({
   selector: 'app-productos-recetas',
-  imports: [SidebarComponent],
+  imports: [SidebarComponent, FormsModule],
   templateUrl: './productos-recetas.html',
 })
 export class ProductosRecetas {
@@ -64,6 +65,19 @@ export class ProductosRecetas {
   readonly cargando = signal(true);
   readonly aviso = signal('');
   readonly failedImages = signal<Record<string, boolean>>({});
+
+  readonly modalProducto = signal(false);
+  readonly guardandoProducto = signal(false);
+  readonly errorProducto = signal('');
+  readonly formNombre = signal('');
+  readonly formCategoria = signal('');
+  readonly formPrecio = signal<number | null>(null);
+  readonly formPorciones = signal<number | null>(4);
+  readonly formMinutos = signal<number | null>(15);
+  readonly formDescripcion = signal('');
+  readonly formActivo = signal(true);
+
+  readonly esAdmin = computed(() => this.sesion.rol() === 'ADMINISTRADOR');
 
   private avisoTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -210,7 +224,71 @@ export class ProductosRecetas {
   }
 
   nuevoProducto(): void {
-    this.mostrarAviso('Formulario de nuevo producto (próximamente).');
+    this.formNombre.set('');
+    this.formCategoria.set('');
+    this.formPrecio.set(null);
+    this.formPorciones.set(4);
+    this.formMinutos.set(15);
+    this.formDescripcion.set('');
+    this.formActivo.set(true);
+    this.errorProducto.set('');
+    this.modalProducto.set(true);
+  }
+
+  cerrarModalProducto(): void {
+    if (this.guardandoProducto()) {
+      return;
+    }
+    this.modalProducto.set(false);
+    this.errorProducto.set('');
+  }
+
+  guardarProducto(): void {
+    const nombre = this.formNombre().trim();
+    const categoria = this.formCategoria().trim();
+    const precio = this.formPrecio();
+
+    if (!nombre) {
+      this.errorProducto.set('El nombre del producto es obligatorio.');
+      return;
+    }
+    if (!categoria) {
+      this.errorProducto.set('La categoría es obligatoria.');
+      return;
+    }
+    if (precio == null || !Number.isFinite(precio) || precio <= 0) {
+      this.errorProducto.set('El precio debe ser mayor a 0.');
+      return;
+    }
+
+    this.guardandoProducto.set(true);
+    this.errorProducto.set('');
+    this.catalogo
+      .crearPlato({
+        nombre,
+        categoria,
+        precio,
+        activo: this.formActivo(),
+        descripcion: this.formDescripcion().trim() || null,
+        imagen: null,
+        porciones: this.formPorciones(),
+        minutosPreparacion: this.formMinutos(),
+      })
+      .subscribe({
+        next: (plato) => {
+          this.guardandoProducto.set(false);
+          this.modalProducto.set(false);
+          this.mostrarAviso(`Producto "${plato.nombre}" creado correctamente.`);
+          this.cargar();
+        },
+        error: (error: unknown) => {
+          this.guardandoProducto.set(false);
+          const mensaje =
+            (error as { error?: { mensaje?: string } })?.error?.mensaje ??
+            'No se pudo crear el producto. Intenta de nuevo.';
+          this.errorProducto.set(mensaje);
+        },
+      });
   }
 
   editarReceta(): void {

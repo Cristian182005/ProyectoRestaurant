@@ -1,9 +1,11 @@
 import { Component, computed, inject, OnDestroy, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { forkJoin, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { fechaISO } from '../core/caja.service';
 import { CatalogoService, Mesa } from '../core/catalogo.service';
+import { NotificationService } from '../core/notification.service';
 import { Pedido, PedidoService } from '../core/pedido.service';
 import { SesionService } from '../core/sesion.service';
 import { SidebarComponent } from '../shared/sidebar/sidebar.component';
@@ -69,7 +71,7 @@ const ICONOS = {
 
 @Component({
   selector: 'app-salon',
-  imports: [SidebarComponent],
+  imports: [SidebarComponent, FormsModule],
   templateUrl: './salon.component.html',
   styleUrl: './salon.component.css',
 })
@@ -78,6 +80,7 @@ export class SalonComponent implements OnDestroy {
   private readonly sesion = inject(SesionService);
   private readonly catalogoService = inject(CatalogoService);
   private readonly pedidoService = inject(PedidoService);
+  private readonly notificaciones = inject(NotificationService);
 
   readonly sidebarOpen = signal(false);
   readonly activeSection = signal('Salón');
@@ -112,6 +115,13 @@ export class SalonComponent implements OnDestroy {
     reservada: 'Reservada',
     'por-cobrar': 'Por cobrar',
   };
+
+  readonly modalMesa = signal(false);
+  readonly guardandoMesa = signal(false);
+  readonly errorMesa = signal('');
+  readonly mesaNumero = signal<number | null>(null);
+  readonly mesaCapacidad = signal<number | null>(4);
+  readonly mesaZona = signal<'principal' | 'terraza' | 'privado'>('principal');
 
   private readonly refresco = setInterval(() => this.recargar(), 45_000);
 
@@ -192,6 +202,56 @@ export class SalonComponent implements OnDestroy {
 
   closeSidebar(): void {
     this.sidebarOpen.set(false);
+  }
+
+  abrirModalMesa(): void {
+    this.mesaNumero.set(null);
+    this.mesaCapacidad.set(4);
+    this.mesaZona.set('principal');
+    this.errorMesa.set('');
+    this.modalMesa.set(true);
+  }
+
+  cerrarModalMesa(): void {
+    if (this.guardandoMesa()) {
+      return;
+    }
+    this.modalMesa.set(false);
+    this.errorMesa.set('');
+  }
+
+  crearMesa(): void {
+    const numero = this.mesaNumero();
+    const capacidad = this.mesaCapacidad();
+
+    if (numero == null || !Number.isInteger(numero) || numero <= 0) {
+      this.errorMesa.set('Ingresa un número de mesa válido (mayor a 0).');
+      return;
+    }
+    if (capacidad == null || !Number.isInteger(capacidad) || capacidad <= 0) {
+      this.errorMesa.set('La capacidad debe ser un número mayor a 0.');
+      return;
+    }
+
+    this.guardandoMesa.set(true);
+    this.errorMesa.set('');
+    this.catalogoService
+      .crearMesa({ numero, estado: 'LIBRE', capacidad, zona: this.mesaZona() })
+      .subscribe({
+        next: (mesa) => {
+          this.guardandoMesa.set(false);
+          this.modalMesa.set(false);
+          this.notificaciones.exito(`Mesa ${mesa.numero} creada correctamente.`);
+          this.recargar();
+        },
+        error: (error: unknown) => {
+          this.guardandoMesa.set(false);
+          const mensaje =
+            (error as { error?: { mensaje?: string } })?.error?.mensaje ??
+            'No se pudo crear la mesa. Intenta de nuevo.';
+          this.errorMesa.set(mensaje);
+        },
+      });
   }
 
   onLogout(): void {

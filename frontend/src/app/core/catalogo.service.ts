@@ -24,6 +24,25 @@ export interface Mesa {
   zona?: string | null;
 }
 
+export interface CrearMesaRequest {
+  numero: number;
+  estado: string;
+  capacidad: number;
+  zona: string;
+}
+
+export interface CrearPlatoRequest {
+  nombre: string;
+  descripcion?: string | null;
+  imagen?: string | null;
+  activo: boolean;
+  categoria: string;
+  precio: number;
+  codigo?: string | null;
+  porciones?: number | null;
+  minutosPreparacion?: number | null;
+}
+
 export interface InsumoReceta {
   id: number;
   nombre: string;
@@ -57,5 +76,13 @@ export class CatalogoService {
 
   listarMesas(): Observable<Mesa[]> {
     return this.http.get<Mesa[]>(`${this.base}/mesas`);
+  }
+
+  crearMesa(datos: CrearMesaRequest): Observable<Mesa> {
+    return this.http.post<Mesa>(`${this.base}/mesas`, datos);
+  }
+
+  crearPlato(datos: CrearPlatoRequest): Observable<Plato> {
+    return this.http.post<Plato>(`${this.base}/platos`, datos);
   }
 }

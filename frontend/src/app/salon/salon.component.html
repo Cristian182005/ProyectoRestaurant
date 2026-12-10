@@ -72,7 +72,7 @@
           <span class="bell-dot" aria-hidden="true"></span>
         </button>
 
-        <button type="button" class="primary-btn">
+        <button type="button" class="primary-btn" (click)="abrirModalMesa()">
           <svg
             viewBox="0 0 24 24"
             fill="none"
@@ -211,4 +211,95 @@
       </section>
     </main>
   </div>
+
+  @if (modalMesa()) {
+    <div class="modal-overlay" (click)="cerrarModalMesa()">
+      <div
+        class="modal-card"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="modal-mesa-titulo"
+        (click)="$event.stopPropagation()"
+      >
+        <header class="modal-head">
+          <h2 id="modal-mesa-titulo">Nueva mesa</h2>
+          <button
+            type="button"
+            class="modal-close"
+            aria-label="Cerrar"
+            (click)="cerrarModalMesa()"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+        </header>
+
+        <form class="modal-body" (ngSubmit)="crearMesa()">
+          <label class="field">
+            <span>Número de mesa *</span>
+            <input
+              type="number"
+              name="numero"
+              min="1"
+              step="1"
+              required
+              placeholder="Ej. 25"
+              [ngModel]="mesaNumero()"
+              (ngModelChange)="mesaNumero.set($event ? +$event : null)"
+            />
+          </label>
+
+          <label class="field">
+            <span>Capacidad (comensales) *</span>
+            <input
+              type="number"
+              name="capacidad"
+              min="1"
+              step="1"
+              required
+              placeholder="Ej. 4"
+              [ngModel]="mesaCapacidad()"
+              (ngModelChange)="mesaCapacidad.set($event ? +$event : null)"
+            />
+          </label>
+
+          <label class="field">
+            <span>Zona</span>
+            <select name="zona" [ngModel]="mesaZona()" (ngModelChange)="mesaZona.set($event)">
+              <option value="principal">Salón principal</option>
+              <option value="terraza">Terraza</option>
+              <option value="privado">Privado</option>
+            </select>
+          </label>
+
+          @if (errorMesa()) {
+            <p class="field-error" role="alert">{{ errorMesa() }}</p>
+          }
+
+          <footer class="modal-actions">
+            <button
+              type="button"
+              class="btn-ghost"
+              (click)="cerrarModalMesa()"
+              [disabled]="guardandoMesa()"
+            >
+              Cancelar
+            </button>
+            <button type="submit" class="btn-primary" [disabled]="guardandoMesa()">
+              {{ guardandoMesa() ? 'Creando…' : 'Crear mesa' }}
+            </button>
+          </footer>
+        </form>
+      </div>
+    </div>
+  }
 </div>
